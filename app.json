@@ -16,12 +16,12 @@
     "ios": {
       "bundleIdentifier": "com.wellcome.app",
       "googleServicesFile": "./GoogleService-Info.plist",
-      "supportsTablet": true,
+      "supportsTablet": false,
+      "usesAppleSignIn": true,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
-        "NSLocationWhenInUseUsageDescription": "Precisamos da sua localizacao para mostrar eventos e sugerir enderecos proximos.",
-        "NSPhotoLibraryUsageDescription": "Precisamos da sua galeria para enviar foto de perfil, imagens do evento e documentos de verificacao.",
-        "NSUserNotificationsUsageDescription": "Usamos notificacoes para avisar sobre inscricoes, pagamentos e atualizacoes dos seus eventos."
+        "NSLocationWhenInUseUsageDescription": "Precisamos da sua localização para mostrar eventos e sugerir endereços próximos.",
+        "NSPhotoLibraryUsageDescription": "Precisamos da sua galeria para enviar foto de perfil, imagens do evento e documentos de verificação."
       }
     },
     "android": {
@@ -60,21 +60,21 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Precisamos da camera para escanear ingressos e enviar documentos de verificacao."
+          "cameraPermission": "Precisamos da câmera para escanear ingressos e enviar documentos de verificação."
         }
       ],
       [
         "expo-image-picker",
         {
-          "photosPermission": "Precisamos da sua galeria para enviar foto de perfil, imagens do evento e documentos de verificacao.",
-          "cameraPermission": "Precisamos da camera para tirar foto de perfil, imagens do evento e documentos de verificacao.",
+          "photosPermission": "Precisamos da sua galeria para enviar foto de perfil, imagens do evento e documentos de verificação.",
+          "cameraPermission": "Precisamos da câmera para tirar foto de perfil, imagens do evento e documentos de verificação.",
           "microphonePermission": false
         }
       ],
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Precisamos da sua localizacao para mostrar eventos e sugerir enderecos proximos."
+          "locationWhenInUsePermission": "Precisamos da sua localização para mostrar eventos e sugerir endereços próximos."
         }
       ],
       [
@@ -84,6 +84,7 @@
         }
       ],
       "expo-web-browser",
+      "expo-apple-authentication",
       "expo-secure-store",
       [
         "expo-local-authentication",

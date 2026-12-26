@@ -3,6 +3,7 @@ import { userService } from '@/services/api/UserService';
 import { supabase } from '@/shared/lib/supabase';
 import { AppIcon as Ionicons } from '@/components/ui/icon';
 import { Image } from 'expo-image';
+import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useState } from 'react';
 import {
@@ -33,7 +34,9 @@ const STEPS = [
 export default function WelcomeScreen() {
     const { refetchProfile } = useUserProfile();
     const insets = useSafeAreaInsets();
+    const router = useRouter();
     const [step, setStep] = useState(0);
+    const [confirmed, setConfirmed] = useState(false);
     const [loading, setLoading] = useState(false);
     const [showCityModal, setShowCityModal] = useState(false);
     const [fadeAnim] = useState(new Animated.Value(1));
@@ -90,6 +93,10 @@ export default function WelcomeScreen() {
 
     const handleNext = () => {
         if (step === 0) {
+            if (!confirmed) {
+                Alert.alert('Falta um passo', 'Confirme sua idade e aceite os documentos para continuar.');
+                return;
+            }
             animateTransition(1);
         } else if (step === 1) {
             const validation = validateForm(onboardingSteps.identity, formData);
@@ -140,6 +147,7 @@ export default function WelcomeScreen() {
                 looking_for: formData.looking_for.trim() || null,
                 city: formData.city.trim(),
                 neighborhood: formData.neighborhood.trim(),
+                confirm_adult_and_terms: true,
             });
 
             await refetchProfile();
@@ -196,6 +204,27 @@ export default function WelcomeScreen() {
             <Text style={styles.welcomeText}>
                 Para começar, precisamos de algumas informações rápidas sobre você. Leva menos de 1 minuto!
             </Text>
+            <TouchableOpacity
+                style={styles.confirmRow}
+                onPress={() => setConfirmed((current) => !current)}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: confirmed }}
+            >
+                <View style={[styles.checkbox, confirmed && styles.checkboxChecked]}>
+                    {confirmed && <Ionicons name="checkmark" size={18} color="#FFFFFF" />}
+                </View>
+                <Text style={styles.confirmText}>
+                    Tenho 18 anos ou mais e aceito os Termos de Uso e a Política de Privacidade.
+                </Text>
+            </TouchableOpacity>
+            <View style={styles.legalLinks}>
+                <TouchableOpacity onPress={() => router.push('/legal/terms' as any)} accessibilityRole="link" hitSlop={10}>
+                    <Text style={styles.legalLink}>Ler os Termos</Text>
+                </TouchableOpacity>
+                <TouchableOpacity onPress={() => router.push('/legal/privacy' as any)} accessibilityRole="link" hitSlop={10}>
+                    <Text style={styles.legalLink}>Ler a Política</Text>
+                </TouchableOpacity>
+            </View>
         </View>
     );
 
@@ -223,7 +252,7 @@ export default function WelcomeScreen() {
             <View style={styles.inputGroup}>
                 <View style={styles.labelRow}>
                     <Ionicons name="at-outline" size={18} color={Palette.orangeDeep} />
-                    <Text style={styles.label}>Username (único)</Text>
+                    <Text style={styles.label}>Nome de usuário (único)</Text>
                 </View>
                 <TextInput
                     style={styles.input}
@@ -415,6 +444,41 @@ export default function WelcomeScreen() {
 }
 
 const styles = StyleSheet.create({
+    confirmRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: Spacing.md,
+        minHeight: 48,
+        marginTop: Spacing.lg,
+    },
+    checkbox: {
+        width: 28,
+        height: 28,
+        borderRadius: 8,
+        borderWidth: 2,
+        borderColor: Palette.orangeDeep,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    checkboxChecked: {
+        backgroundColor: Palette.orangeDeep,
+    },
+    confirmText: {
+        flex: 1,
+        fontSize: 15,
+        lineHeight: 22,
+        color: Palette.ink,
+    },
+    legalLinks: {
+        flexDirection: 'row',
+        gap: Spacing.xl,
+        marginTop: Spacing.md,
+    },
+    legalLink: {
+        fontSize: 14,
+        fontWeight: '700',
+        color: Palette.orangeDeep,
+    },
     container: {
         flex: 1,
         backgroundColor: Palette.paper,

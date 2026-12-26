@@ -10,7 +10,7 @@ import './global.css';
 import { AppConnectionScreen } from '@/components/ui/AppConnectionScreen';
 import { signOutOfDevice } from '@/features/auth/signOut';
 import { AppLoadingScreen } from '@/components/ui/AppLoadingScreen';
-import { ProfileNotFoundError, userService } from '@/services/api/UserService';
+import { AccountSuspendedError, ProfileNotFoundError, userService } from '@/services/api/UserService';
 import { supabase } from '@/shared/lib/supabase';
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -37,6 +37,7 @@ export default function RootLayout() {
 
   const [isProfileComplete, setIsProfileComplete] = useState<boolean | null>(null);
   const [kycStatus, setKycStatus] = useState<KycStatus>(null);
+  const [suspendedMessage, setSuspendedMessage] = useState<string | null>(null);
   const [profileFailed, setProfileFailed] = useState(false);
   const activeUserId = useRef<string | null>(null);
   const userId = session?.user?.id ?? null;
@@ -72,6 +73,7 @@ export default function RootLayout() {
   const refetchProfile = useCallback(async () => {
     if (!userId) return;
     setProfileFailed(false);
+    setSuspendedMessage(null);
 
     try {
       const profile = await userService.getProfile(userId);
@@ -82,7 +84,13 @@ export default function RootLayout() {
       if (activeUserId.current !== userId) return;
       if (error instanceof ProfileNotFoundError) setIsProfileComplete(false);
       // No connection says nothing about the profile: never send someone back to the first steps for it.
-      else setProfileFailed(true);
+      else {
+        if (error instanceof AccountSuspendedError) {
+          setIsProfileComplete(null);
+          setSuspendedMessage(error.message);
+        }
+        setProfileFailed(true);
+      }
     }
   }, [userId]);
 
@@ -100,8 +108,11 @@ export default function RootLayout() {
     || currentSegment === 'legal'
     || (currentSegment === 'events' && path[1] === '[id]' && path.length === 2);
 
+  // The recovery link signs the person in while the new password is still being typed.
+  const inPasswordReset = currentSegment === 'reset-password';
+
   useEffect(() => {
-    if (!initialized) return;
+    if (!initialized || inPasswordReset) return;
 
     if (!session) {
       if (!inAuthGroup && !isPublicRoute) resetToLogin(pathname as Href);
@@ -114,7 +125,8 @@ export default function RootLayout() {
     }
 
     if (isProfileComplete === false) {
-      if (currentSegment !== 'welcome') router.replace('/welcome');
+      // The first steps link to the documents the person has to accept.
+      if (currentSegment !== 'welcome' && currentSegment !== 'legal') router.replace('/welcome');
       return;
     }
 
@@ -127,17 +139,26 @@ export default function RootLayout() {
       const returnTo = takePendingReturn();
       if (returnTo) router.navigate(returnTo);
     }
-  }, [currentSegment, initialized, session, isProfileComplete, inAuthGroup, isPublicRoute, pathname, router]);
+  }, [currentSegment, initialized, session, isProfileComplete, inAuthGroup, inPasswordReset, isPublicRoute, pathname, router]);
 
-  if (session && isProfileComplete === null && profileFailed) {
-    return <AppConnectionScreen onRetry={refetchProfile} onSignOut={() => void signOutOfDevice(session.user.id)} />;
+  if (session && isProfileComplete === null && profileFailed && !inPasswordReset && currentSegment !== 'legal' && pathname !== '/profile/delete-account') {
+    return (
+      <AppConnectionScreen
+        onRetry={refetchProfile}
+        onSignOut={() => void signOutOfDevice(session.user.id)}
+        suspendedMessage={suspendedMessage}
+        onDeleteAccount={() => router.push('/profile/delete-account')}
+      />
+    );
   }
 
   if (
     !initialized ||
-    (session && isProfileComplete === null) ||
-    (!session && !inAuthGroup && !isPublicRoute) ||
-    (session && inAuthGroup)
+    (!inPasswordReset && (
+      (session && isProfileComplete === null && !profileFailed) ||
+      (!session && !inAuthGroup && !isPublicRoute) ||
+      (session && inAuthGroup)
+    ))
   ) {
     return <AppLoadingScreen />;
   }
@@ -185,6 +206,7 @@ export default function RootLayout() {
                 <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
                 <Stack.Screen name="events/[id]" options={{ headerShown: false }} />
                 <Stack.Screen name="events/create" options={{ headerShown: false }} />
+                <Stack.Screen name="reset-password" options={{ headerShown: false }} />
                 <Stack.Screen name="legal/[document]" options={{ headerShown: false }} />
               </Stack>
             </View>

@@ -1,15 +1,19 @@
 import { AppIcon } from '@/components/ui/icon';
 import { BorderRadius, Palette, Spacing } from '@/shared/constants/theme';
+import { SUPPORT_EMAIL } from '@/shared/constants/support';
 import React, { useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Linking, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 type AppConnectionScreenProps = {
     onRetry: () => Promise<void>;
     onSignOut: () => void;
+    /** Replaces the connection text when the server explained why the account can't be used. */
+    suspendedMessage?: string | null;
+    onDeleteAccount?: () => void;
 };
 
 /** Shown when the account can't be loaded, so a bad connection never looks like a new account. */
-export function AppConnectionScreen({ onRetry, onSignOut }: AppConnectionScreenProps) {
+export function AppConnectionScreen({ onRetry, onSignOut, suspendedMessage, onDeleteAccount }: AppConnectionScreenProps) {
     const [retrying, setRetrying] = useState(false);
 
     const handleRetry = async () => {
@@ -20,9 +24,13 @@ export function AppConnectionScreen({ onRetry, onSignOut }: AppConnectionScreenP
 
     return (
         <View style={styles.container}>
-            <AppIcon name="cloud-offline-outline" size={44} color={Palette.orangeDeep} />
-            <Text style={styles.title} accessibilityRole="header">Não conseguimos carregar sua conta</Text>
-            <Text style={styles.body}>Verifique sua internet e tente novamente. Seus dados continuam salvos.</Text>
+            <AppIcon name={suspendedMessage ? 'alert-circle-outline' : 'cloud-offline-outline'} size={44} color={Palette.orangeDeep} />
+            <Text style={styles.title} accessibilityRole="header">
+                {suspendedMessage ? 'Conta suspensa' : 'Não conseguimos carregar sua conta'}
+            </Text>
+            <Text style={styles.body}>
+                {suspendedMessage ?? 'Verifique sua internet e tente novamente. Seus dados continuam salvos.'}
+            </Text>
             <TouchableOpacity
                 style={styles.button}
                 onPress={() => void handleRetry()}
@@ -32,6 +40,20 @@ export function AppConnectionScreen({ onRetry, onSignOut }: AppConnectionScreenP
             >
                 {retrying ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.buttonText}>Tentar novamente</Text>}
             </TouchableOpacity>
+            {!!suspendedMessage && (
+                <TouchableOpacity
+                    style={styles.secondary}
+                    onPress={() => void Linking.openURL(`mailto:${SUPPORT_EMAIL}`)}
+                    accessibilityRole="link"
+                >
+                    <Text style={styles.secondaryText}>Falar com o suporte</Text>
+                </TouchableOpacity>
+            )}
+            {!!suspendedMessage && (
+                <TouchableOpacity style={styles.secondary} onPress={onDeleteAccount} accessibilityRole="button">
+                    <Text style={styles.secondaryText}>Excluir minha conta</Text>
+                </TouchableOpacity>
+            )}
             <TouchableOpacity style={styles.secondary} onPress={onSignOut} accessibilityRole="button">
                 <Text style={styles.secondaryText}>Sair da conta</Text>
             </TouchableOpacity>

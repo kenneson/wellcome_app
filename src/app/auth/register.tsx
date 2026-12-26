@@ -1,4 +1,5 @@
 import { authService } from '@/services/api/AuthService';
+import { AppleSignInButton } from '@/features/auth/AppleSignInButton';
 import { signInWithGoogle } from '@/features/auth/signInWithGoogle';
 import { supabase } from '@/shared/lib/supabase';
 import { AppIcon as Ionicons } from '@/components/ui/icon';
@@ -256,7 +257,7 @@ export default function RegisterScreen() {
                                     style={styles.checkboxTouchTarget}
                                     onPress={() => setAcceptedTerms((current) => !current)}
                                     accessibilityRole="checkbox"
-                                    accessibilityLabel="Aceito os Termos de Uso e a Política de Privacidade"
+                                    accessibilityLabel="Tenho 18 anos ou mais e aceito os Termos de Uso e a Política de Privacidade"
                                     accessibilityState={{ checked: acceptedTerms }}
                                 >
                                     <View style={[styles.checkbox, acceptedTerms && styles.checkboxChecked]}>
@@ -264,7 +265,7 @@ export default function RegisterScreen() {
                                     </View>
                                 </TouchableOpacity>
                                 <View style={styles.termsCopy}>
-                                    <Text style={styles.termsText}>Li e aceito os documentos obrigatórios:</Text>
+                                    <Text style={styles.termsText}>Tenho 18 anos ou mais, li e aceito:</Text>
                                     <View style={styles.termsLinks}>
                                         <TouchableOpacity
                                             style={styles.termsLinkTouchTarget}
@@ -302,6 +303,8 @@ export default function RegisterScreen() {
                                 <Text style={styles.dividerText}>ou</Text>
                                 <View style={styles.dividerLine} />
                             </View>
+
+                            <AppleSignInButton disabled={loading || !acceptedTerms} />
 
                             <TouchableOpacity
                                 style={[styles.socialButton, (!acceptedTerms || loading) && styles.buttonDisabled]}
