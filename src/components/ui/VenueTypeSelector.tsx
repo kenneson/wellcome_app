@@ -2,7 +2,7 @@ import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Checkbox } from '@/components/ui/Checkbox';
 import { SelectionCard } from '@/components/ui/SelectionCard';
-import { findVenue, VENUE_OPTIONS, VenueType } from '@/entities/event/model/venue';
+import { VENUE_OPTIONS, VenueType } from '@/entities/event/model/venue';
 import { BorderRadius, Palette, Spacing } from '@/shared/constants/theme';
 
 interface VenueTypeSelectorProps {
@@ -13,32 +13,34 @@ interface VenueTypeSelectorProps {
 }
 
 export function VenueTypeSelector({ value, permissionConfirmed, onChange, error }: VenueTypeSelectorProps) {
-    const permission = findVenue(value)?.permission;
-
     return (
         <View accessibilityRole="radiogroup" accessibilityLabel="Tipo de lugar">
             <View style={styles.options}>
-                {VENUE_OPTIONS.map((option) => (
-                    <SelectionCard
-                        key={option.value}
-                        label={option.label}
-                        description={option.description}
-                        selected={value === option.value}
-                        onPress={() => {
-                            if (value !== option.value) onChange({ venueType: option.value, venuePermissionConfirmed: false });
-                        }}
-                    />
-                ))}
+                {VENUE_OPTIONS.map((option) => {
+                    const selected = value === option.value;
+                    return (
+                        <View key={option.value}>
+                            <SelectionCard
+                                label={option.label}
+                                description={option.description}
+                                selected={selected}
+                                onPress={() => {
+                                    if (!selected) onChange({ venueType: option.value, venuePermissionConfirmed: false });
+                                }}
+                            />
+                            {selected && !!option.permission && (
+                                <View style={styles.permission}>
+                                    <Checkbox
+                                        label={option.permission}
+                                        checked={permissionConfirmed}
+                                        onChange={(venuePermissionConfirmed) => onChange({ venuePermissionConfirmed })}
+                                    />
+                                </View>
+                            )}
+                        </View>
+                    );
+                })}
             </View>
-            {!!permission && (
-                <View style={styles.permission}>
-                    <Checkbox
-                        label={permission}
-                        checked={permissionConfirmed}
-                        onChange={(venuePermissionConfirmed) => onChange({ venuePermissionConfirmed })}
-                    />
-                </View>
-            )}
             {!!error && <Text style={styles.error} accessibilityRole="alert">{error}</Text>}
         </View>
     );
@@ -49,7 +51,7 @@ const styles = StyleSheet.create({
         gap: Spacing.md,
     },
     permission: {
-        marginTop: Spacing.md,
+        marginTop: Spacing.sm,
         padding: Spacing.md,
         borderRadius: BorderRadius.md,
         borderWidth: 1,
