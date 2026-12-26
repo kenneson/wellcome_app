@@ -1,4 +1,5 @@
 import { userService } from '@/services/api/UserService';
+import { clearTickets } from '@/shared/lib/ticketCache';
 import { supabase } from '@/shared/lib/supabase';
 
 const PUSH_CLEANUP_TIMEOUT_MS = 4_000;
@@ -14,4 +15,5 @@ export async function signOutOfDevice(userId: string | null): Promise<void> {
     }
     const { error } = await supabase.auth.signOut({ scope: 'local' });
     if (error) throw error;
+    await clearTickets();
 }

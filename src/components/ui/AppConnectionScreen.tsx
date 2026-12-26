@@ -1,7 +1,8 @@
 import { AppIcon } from '@/components/ui/icon';
 import { BorderRadius, Palette, Spacing } from '@/shared/constants/theme';
 import { SUPPORT_EMAIL } from '@/shared/constants/support';
-import React, { useState } from 'react';
+import { listTickets, type SavedTicket } from '@/shared/lib/ticketCache';
+import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Linking, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 type AppConnectionScreenProps = {
@@ -10,11 +11,19 @@ type AppConnectionScreenProps = {
     /** Replaces the connection text when the server explained why the account can't be used. */
     suspendedMessage?: string | null;
     onDeleteAccount?: () => void;
+    userId: string;
+    onOpenTicket: (eventId: string) => void;
 };
 
 /** Shown when the account can't be loaded, so a bad connection never looks like a new account. */
-export function AppConnectionScreen({ onRetry, onSignOut, suspendedMessage, onDeleteAccount }: AppConnectionScreenProps) {
+export function AppConnectionScreen({ onRetry, onSignOut, suspendedMessage, onDeleteAccount, userId, onOpenTicket }: AppConnectionScreenProps) {
     const [retrying, setRetrying] = useState(false);
+
+    const [tickets, setTickets] = useState<SavedTicket[]>([]);
+
+    useEffect(() => {
+        void listTickets(userId).then(setTickets);
+    }, [userId]);
 
     const handleRetry = async () => {
         setRetrying(true);
@@ -40,6 +49,16 @@ export function AppConnectionScreen({ onRetry, onSignOut, suspendedMessage, onDe
             >
                 {retrying ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.buttonText}>Tentar novamente</Text>}
             </TouchableOpacity>
+            {!suspendedMessage && tickets.map((ticket) => (
+                <TouchableOpacity
+                    key={ticket.eventId}
+                    style={styles.secondary}
+                    onPress={() => onOpenTicket(ticket.eventId)}
+                    accessibilityRole="button"
+                >
+                    <Text style={styles.secondaryText}>Ver ingresso: {ticket.title}</Text>
+                </TouchableOpacity>
+            ))}
             {!!suspendedMessage && (
                 <TouchableOpacity
                     style={styles.secondary}

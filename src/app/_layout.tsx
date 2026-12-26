@@ -141,12 +141,18 @@ export default function RootLayout() {
     }
   }, [currentSegment, initialized, session, isProfileComplete, inAuthGroup, inPasswordReset, isPublicRoute, pathname, router]);
 
-  if (session && isProfileComplete === null && profileFailed && !inPasswordReset && currentSegment !== 'legal' && pathname !== '/profile/delete-account') {
+  const worksWithoutProfile = currentSegment === 'legal'
+    || pathname === '/profile/delete-account'
+    || (path[0] === 'events' && path[2] === 'ticket');
+
+  if (session && isProfileComplete === null && profileFailed && !inPasswordReset && !worksWithoutProfile) {
     return (
       <AppConnectionScreen
         onRetry={refetchProfile}
         onSignOut={() => void signOutOfDevice(session.user.id)}
         suspendedMessage={suspendedMessage}
+        userId={session.user.id}
+        onOpenTicket={(eventId) => router.push(`/events/${eventId}/ticket`)}
         onDeleteAccount={() => router.push('/profile/delete-account')}
       />
     );

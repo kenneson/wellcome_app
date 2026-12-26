@@ -1,6 +1,7 @@
-import { Event, RegistrationStatus } from '@/entities/event/types';
+import { RegistrationStatus } from '@/entities/event/types';
 import { eventService } from '@/services/api/EventService';
 import { DEFAULT_PLACEHOLDER_IMAGE } from '@/shared/lib/styles';
+import { readTicket, removeTicket, saveTicket, type SavedTicket } from '@/shared/lib/ticketCache';
 import { supabase } from '@/shared/lib/supabase';
 import { getOptimizedImageUrl } from '@/utils/imageOptimizer';
 import { AppIcon as Ionicons } from '@/components/ui/icon';
@@ -31,8 +32,8 @@ export default function TicketScreen() {
     const { id } = useLocalSearchParams();
     const router = useRouter();
     const insets = useSafeAreaInsets();
-    const [event, setEvent] = useState<Event | null>(null);
-    const [booking, setBooking] = useState<any>(null);
+    const [ticket, setTicket] = useState<SavedTicket | null>(null);
+    const [offline, setOffline] = useState(false);
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
@@ -41,28 +42,45 @@ export default function TicketScreen() {
     }, [id]);
 
     async function fetchTicketData() {
+        const eventId = id as string;
+        let userId: string | undefined;
         try {
             setLoading(true);
             const { data: { session } } = await supabase.auth.getSession();
-            if (!session) return;
+            userId = session?.user.id;
+            if (!userId) return;
 
-            const eventData = await eventService.getEventById(id as string);
-            setEvent(eventData);
-
-            const myBooking = eventData.bookings?.find(
-                (b) => b.userId === session.user.id
-            );
+            const eventData = await eventService.getEventById(eventId);
+            const myBooking = eventData.bookings?.find((b) => b.userId === userId);
 
             if (!myBooking || myBooking.status !== RegistrationStatus.APPROVED) {
-                Alert.alert('Erro', 'Você não possui um ingresso aprovado para este evento.');
+                await removeTicket(userId, eventId);
+                Alert.alert('Ingresso indisponível', 'Você não possui um ingresso aprovado para este evento.');
                 router.back();
                 return;
             }
 
-            setBooking(myBooking);
+            const current: SavedTicket = {
+                bookingId: myBooking.id,
+                eventId: eventData.id,
+                title: eventData.title,
+                eventDate: String(eventData.eventDate),
+                location: eventData.location,
+                coverImageUrl: eventData.coverImageUrl ?? null,
+                hostName: eventData.host?.fullName ?? null,
+            };
+            setTicket(current);
+            setOffline(false);
+            await saveTicket(userId, current);
         } catch (error) {
             console.error(error);
-            Alert.alert('Erro', 'Não foi possível carregar o ingresso.');
+            const saved = userId ? await readTicket(userId, eventId) : null;
+            if (saved) {
+                setTicket(saved);
+                setOffline(true);
+                return;
+            }
+            Alert.alert('Não foi possível carregar o ingresso', 'Verifique sua internet e tente novamente.');
             router.back();
         } finally {
             setLoading(false);
@@ -83,14 +101,14 @@ export default function TicketScreen() {
         );
     }
 
-    if (!event || !booking) return null;
+    if (!ticket) return null;
 
     const qrData = JSON.stringify({
-        bookingId: booking.id,
-        eventId: event.id,
+        bookingId: ticket.bookingId,
+        eventId: ticket.eventId,
     });
 
-    const eventDate = new Date(event.eventDate);
+    const eventDate = new Date(ticket.eventDate);
     const dayNumber = eventDate.getDate();
     const monthShort = eventDate.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '');
     const timeStr = eventDate.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
@@ -108,14 +126,14 @@ export default function TicketScreen() {
                     <View style={styles.ticketCard}>
                         {/* Event Cover */}
                         <Image
-                            source={{ uri: getOptimizedImageUrl(event.coverImageUrl || DEFAULT_PLACEHOLDER_IMAGE, { width: 400 }) }}
+                            source={{ uri: getOptimizedImageUrl(ticket.coverImageUrl || DEFAULT_PLACEHOLDER_IMAGE, { width: 400 }) }}
                             style={styles.coverImage}
                             contentFit="cover"
                         />
 
                         {/* Event Info */}
                         <View style={styles.eventInfo}>
-                            <Text style={styles.eventTitle}>{event.title}</Text>
+                            <Text style={styles.eventTitle}>{ticket.title}</Text>
 
                             <View style={styles.infoRow}>
                                 <View style={styles.dateBlock}>
@@ -129,12 +147,12 @@ export default function TicketScreen() {
                                     </View>
                                     <View style={styles.infoItem}>
                                         <Ionicons name="location-outline" size={16} color={Palette.muted} />
-                                        <Text style={styles.infoText} numberOfLines={1}>{event.location}</Text>
+                                        <Text style={styles.infoText} numberOfLines={1}>{ticket.location}</Text>
                                     </View>
-                                    {event.host && (
+                                    {ticket.hostName && (
                                         <View style={styles.infoItem}>
                                             <Ionicons name="person-outline" size={16} color={Palette.muted} />
-                                            <Text style={styles.infoText}>Anfitrião: {event.host.fullName}</Text>
+                                            <Text style={styles.infoText}>Anfitrião: {ticket.hostName}</Text>
                                         </View>
                                     )}
                                 </View>
@@ -166,7 +184,7 @@ export default function TicketScreen() {
                                     </View>
                                 )}
                             </View>
-                            <Text style={styles.bookingId}>#{booking.id.slice(0, 8).toUpperCase()}</Text>
+                            <Text style={styles.bookingId}>#{ticket.bookingId.slice(0, 8).toUpperCase()}</Text>
                         </View>
 
                         {/* Status */}
@@ -180,7 +198,9 @@ export default function TicketScreen() {
                     <View style={styles.noteCard}>
                         <Ionicons name="information-circle-outline" size={20} color={Palette.orangeDeep} />
                         <Text style={styles.noteText}>
-                            No dia do evento, apresente este QR Code ao anfitrião para confirmar sua presença.
+                            {offline
+                                ? 'Você está sem internet. Este é o ingresso salvo no seu celular, e o QR Code funciona normalmente.'
+                                : 'No dia do evento, apresente este QR Code ao anfitrião para confirmar sua presença.'}
                         </Text>
                     </View>
                 </ScrollView>

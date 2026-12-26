@@ -119,6 +119,8 @@ export interface PaymentGateway {
     updateCustomer(customerId: string, input: AsaasCustomerInput): Promise<AsaasCustomerResult>;
     tokenizeCreditCard(input: TokenizeCreditCardInput): Promise<TokenizedCreditCard>;
     createPayment(input: CreateProviderPaymentInput): Promise<ProviderPayment>;
+    /** Charges the provider already has for this reference, including one whose answer never reached us. */
+    listPaymentsByExternalReference(externalReference: string): Promise<ProviderPayment[]>;
     getPayment(paymentId: string): Promise<ProviderPayment>;
     deletePayment(paymentId: string): Promise<void>;
     refundPayment(paymentId: string, value: number, description: string): Promise<ProviderPayment>;

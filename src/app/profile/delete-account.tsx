@@ -15,6 +15,7 @@ import {
     TouchableOpacity,
     View
 } from 'react-native';
+import { clearTickets } from '@/shared/lib/ticketCache';
 import { friendlyErrorMessage } from '@/shared/lib/errorMessages';
 import { resetToLogin } from '@/shared/lib/navigation';
 
@@ -44,6 +45,7 @@ export default function DeleteAccountScreen() {
                         try {
                             await userService.deleteAccount(await requestAppleRevocationCode());
                             await supabase.auth.signOut({ scope: 'local' });
+                            await clearTickets();
 
                             Alert.alert('Conta excluída', 'Sua conta foi removida com sucesso.', [
                                 {

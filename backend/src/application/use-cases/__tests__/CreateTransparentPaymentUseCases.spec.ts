@@ -45,6 +45,7 @@ describe('Transparent payment use cases', () => {
         createCustomer: jest.fn(),
         updateCustomer: jest.fn(),
         getPayment: jest.fn(),
+        listPaymentsByExternalReference: jest.fn().mockResolvedValue([]),
         createPayment: jest.fn(),
         getPixQrCode: jest.fn(),
         payWithCreditCard: jest.fn(),
@@ -122,6 +123,26 @@ describe('Transparent payment use cases', () => {
             value: 100,
             netValue: 97.5,
         });
+    });
+
+    it('adopts a charge whose answer was lost instead of charging twice', async () => {
+        const interrupted = { ...payment, txid: 'asaas-pending-1', providerPaymentId: null, providerStatus: 'CREATING' };
+        paymentRepository.findByBookingId.mockResolvedValue(interrupted);
+        paymentRepository.claimProviderPaymentCreation.mockResolvedValue(true);
+        paymentRepository.saveProviderPayment.mockResolvedValue(payment);
+        paymentGateway.listPaymentsByExternalReference.mockResolvedValueOnce([
+            { id: 'other-value', billingType: 'UNDEFINED', status: 'PENDING', value: 50 },
+            { id: 'pay-1', billingType: 'UNDEFINED', status: 'PENDING', value: 100 },
+        ]);
+
+        await new CreatePixPaymentUseCase(
+            paymentGateway as any, eventRepository as any, registrationRepository as any,
+            paymentRepository as any, billingRepository as any, notifications as any
+        ).execute({ bookingId: 'booking-1', eventId: 'event-1', userId: 'user-1' });
+
+        expect(paymentGateway.createPayment).not.toHaveBeenCalled();
+        expect(paymentRepository.saveProviderPayment)
+            .toHaveBeenCalledWith(expect.objectContaining({ providerPaymentId: 'pay-1' }));
     });
 
     it('reuses one provider charge when generating Pix', async () => {
