@@ -1,6 +1,6 @@
 # Acesso administrativo
 
-O painel administrativo fica na rota `admin/login` do aplicativo. Ele usa a mesma
+O painel administrativo fica na pasta `admin/` e tem publicação própria. Ele usa a mesma
 conta do Supabase, mas a API libera as funcoes administrativas somente quando o
 campo `public.profiles.role` estiver definido como `ADMIN`.
 
@@ -25,6 +25,17 @@ returning id, email, role;
 O app nao possui tela para conceder esse papel. Essa decisao deve continuar
 restrita ao SQL Editor ou a uma operacao de backoffice com controles equivalentes.
 Se a consulta nao retornar linhas, primeiro crie ou confirme a conta no Supabase Auth.
+
+## Segundo fator
+
+O login do painel pede um codigo de aplicativo autenticador. No primeiro acesso, a propria
+tela mostra o QR code para cadastrar.
+
+1. Publique o painel novo e entre uma vez com cada administrador, para cadastrar o autenticador.
+2. So depois defina `ADMIN_REQUIRE_MFA=true` no servidor. A partir dai a API recusa administradores
+   que entraram so com a senha, mesmo fora do painel.
+
+Se alguem perder o celular, apague o fator dessa pessoa em Authentication > Users no Supabase.
 
 ## Operacao disponivel
 

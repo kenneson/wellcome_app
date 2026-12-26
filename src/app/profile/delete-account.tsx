@@ -1,4 +1,5 @@
 import { KeyboardAwareScrollView } from '@/components/ui/KeyboardAwareScrollView';
+import { requestAppleRevocationCode } from '@/features/auth/signInWithApple';
 import { userService } from '@/services/api/UserService';
 import { supabase } from '@/shared/lib/supabase';
 import { AppIcon as Ionicons } from '@/components/ui/icon';
@@ -14,6 +15,7 @@ import {
     TouchableOpacity,
     View
 } from 'react-native';
+import { clearTickets } from '@/shared/lib/ticketCache';
 import { friendlyErrorMessage } from '@/shared/lib/errorMessages';
 import { resetToLogin } from '@/shared/lib/navigation';
 
@@ -32,7 +34,7 @@ export default function DeleteAccountScreen() {
 
         Alert.alert(
             'Excluir conta',
-            'Essa ação é permanente. Seu acesso será removido e os dados pessoais do perfil serão anonimizados.',
+            'Essa ação é permanente. Você perde o acesso e seus dados pessoais são apagados.',
             [
                 { text: 'Cancelar', style: 'cancel' },
                 {
@@ -41,8 +43,9 @@ export default function DeleteAccountScreen() {
                     onPress: async () => {
                         setIsDeleting(true);
                         try {
-                            await userService.deleteAccount();
-                            await supabase.auth.signOut();
+                            await userService.deleteAccount(await requestAppleRevocationCode());
+                            await supabase.auth.signOut({ scope: 'local' });
+                            await clearTickets();
 
                             Alert.alert('Conta excluída', 'Sua conta foi removida com sucesso.', [
                                 {
@@ -80,10 +83,10 @@ export default function DeleteAccountScreen() {
                     <View style={styles.card}>
                         <Text style={styles.cardTitle}>O que acontece quando você exclui a conta</Text>
                         <Text style={styles.cardItem}>Seu login deixa de funcionar imediatamente.</Text>
-                        <Text style={styles.cardItem}>Foto, bio, chave PIX e dados de perfil são removidos.</Text>
-                        <Text style={styles.cardItem}>Documentos de KYC do perfil são limpos.</Text>
-                        <Text style={styles.cardItem}>Eventos ou reservas futuras precisam estar encerrados antes.</Text>
-                        <Text style={styles.cardItem}>Seu saldo deve estar zerado para concluir a exclusão.</Text>
+                        <Text style={styles.cardItem}>Foto, bio, telefone, chave Pix, CPF, endereço e cartões são apagados.</Text>
+                        <Text style={styles.cardItem}>Documentos, selfie, rascunhos e o texto das suas mensagens são apagados.</Text>
+                        <Text style={styles.cardItem}>O histórico de pagamentos fica guardado sem seu nome, pelo prazo que a lei exige.</Text>
+                        <Text style={styles.cardItem}>Antes de excluir, cancele eventos e reservas futuros e saque seu saldo.</Text>
                     </View>
 
                     <View style={styles.card}>

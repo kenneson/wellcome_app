@@ -1,7 +1,7 @@
 import { API_URL } from '@/shared/config/api';
 import { supabase } from '@/shared/lib/supabase';
 
-export type ReportTargetType = 'EVENT' | 'USER' | 'REVIEW';
+export type ReportTargetType = 'EVENT' | 'USER' | 'REVIEW' | 'MESSAGE';
 export type ReportReason =
     | 'SPAM'
     | 'HARASSMENT'

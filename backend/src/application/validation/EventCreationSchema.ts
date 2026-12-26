@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { INVALID_EVENT_PRICE_MESSAGE, isValidEventPrice } from '../../domain/constants/payments';
 import { EventAccessType } from '../../domain/value-objects/EventAccessType';
+import { isTrustedImageUrl } from '../../domain/services/ImageUrlPolicy';
+import { VENUE_PERMISSION_MESSAGE, VENUE_TYPES, VenueType, venueNeedsPermission } from '../../domain/services/VenuePolicy';
 
 export const EVENT_TYPES = [
     'Café da manhã', 'Brunch', 'Almoço', 'Lanche', 'Jantar',
@@ -25,7 +27,10 @@ export const createEventInputSchema = z.object({
     state: z.string().trim().min(2).max(80),
     latitude: z.number().min(-90).max(90),
     longitude: z.number().min(-180).max(180),
-    coverImageUrl: z.string().url(),
+    // Optional: app versions already in the stores do not send it.
+    venueType: z.enum(VENUE_TYPES).nullable().optional().default(null),
+    venuePermissionConfirmed: z.boolean().optional().default(false),
+    coverImageUrl: z.string().url().refine((url) => isTrustedImageUrl(url), 'Envie a foto pelo aplicativo'),
     imageGallery: z.array(z.string().url()).max(8).optional().default([]),
     eventType: z.enum(EVENT_TYPES),
     cuisineTypes: z.array(z.string().trim().min(2).max(80)).min(1).max(5),
@@ -58,6 +63,9 @@ export const createEventInputSchema = z.object({
     if (event.endTime.getTime() <= event.eventDate.getTime()) {
         context.addIssue({ code: 'custom', path: ['endTime'], message: 'O término deve ser posterior ao início' });
     }
+    if (venueNeedsPermission(event.venueType) && !event.venuePermissionConfirmed) {
+        context.addIssue({ code: 'custom', path: ['venuePermissionConfirmed'], message: VENUE_PERMISSION_MESSAGE });
+    }
     if (event.reservationDeadline) {
         if (event.reservationDeadline.getTime() <= now) {
             context.addIssue({ code: 'custom', path: ['reservationDeadline'], message: 'O prazo de inscrição deve estar no futuro' });
@@ -67,6 +75,14 @@ export const createEventInputSchema = z.object({
         }
     }
 });
+
+/** Turns the host's checkbox into the date it was ticked, which is what we keep. */
+export function venueForStorage(input: { venueType: VenueType | null; venuePermissionConfirmed: boolean }) {
+    return {
+        venueType: input.venueType,
+        venuePermissionConfirmedAt: venueNeedsPermission(input.venueType) && input.venuePermissionConfirmed ? new Date() : null,
+    };
+}
 
 export type CreateEventInput = z.infer<typeof createEventInputSchema>;
 
@@ -97,6 +113,8 @@ export function normalizeEventDraftPayload(payload: Record<string, any>): Record
         state: location.state || null,
         latitude: location.latitude,
         longitude: location.longitude,
+        venueType: location.venueType || null,
+        venuePermissionConfirmed: location.venuePermissionConfirmed === true,
         coverImageUrl: details.coverImage,
         imageGallery: [],
         eventType: payload.eventType,

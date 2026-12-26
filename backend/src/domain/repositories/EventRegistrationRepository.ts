@@ -15,6 +15,8 @@ export interface ExpiredRegistration {
 }
 
 export interface EventRegistrationRepository {
+    /** Marks the ticket as used. False when it was already used or is no longer approved. */
+    checkIn(id: string, hostId: string, now?: Date): Promise<boolean>;
     /** Ids of paid registrations still pending after the host response deadline. */
     listOverduePaidPending?(now: Date): Promise<string[]>;
     /** Expires one overdue registration, or returns null when it is no longer overdue. */
@@ -41,7 +43,8 @@ export interface EventRegistrationRepository {
     ): Promise<EventRegistration>;
     findById(id: string): Promise<EventRegistration | null>;
     reconcileEventCapacity?(eventId: string, now?: Date): Promise<CapacityReconciliationAction[]>;
-    createWithCapacityGuard?(data: CreateRegistrationDTO, now?: Date): Promise<EventRegistration>;
+    /** With reopenBookingId, restarts an expired or cancelled booking whose charge was never paid. */
+    createWithCapacityGuard?(data: CreateRegistrationDTO, now?: Date, reopenBookingId?: string): Promise<EventRegistration>;
     approveWithCapacityGuard?(
         registrationId: string,
         eventId: string,

@@ -2,9 +2,8 @@ import { useState, useEffect, useRef } from 'react';
 import * as Device from 'expo-device';
 import type * as NotificationsModule from 'expo-notifications';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
-import { Platform, Alert } from 'react-native';
+import { Platform } from 'react-native';
 import { userService } from '@/services/api/UserService';
-import { supabase } from '@/shared/lib/supabase';
 import { useRouter } from 'expo-router';
 
 // Since SDK 53, merely importing expo-notifications throws in Expo Go on Android,
@@ -52,7 +51,6 @@ async function registerForPushNotificationsAsync() {
     }
 
     if (finalStatus !== 'granted') {
-        Alert.alert('Permissão negada', 'Não poderemos enviar atualizações sobre suas inscrições!');
         return;
     }
 
@@ -69,7 +67,6 @@ async function registerForPushNotificationsAsync() {
             projectId,
         })).data;
 
-        console.log('Expo Push Token (Hooks):', pushTokenString);
         return pushTokenString;
     } catch (error: any) {
         // Handle Expo Go limitation gracefully
@@ -80,14 +77,15 @@ async function registerForPushNotificationsAsync() {
 
         console.error('Error getting push token:', error);
 
-        if (error.message.includes('No "projectId" found')) {
-            Alert.alert(
-                'Configuração Necessária',
-                'Para testar notificações no Expo Go, você precisa vincular o projeto ao EAS.\n\nPor favor, rode "eas init" no terminal.'
-            );
-        }
-
         return null;
+    }
+}
+
+async function saveTokenToProfile(userId: string, token: string) {
+    try {
+        await userService.updateProfile(userId, { expo_push_token: token });
+    } catch (e) {
+        console.error('Failed to save push token:', e);
     }
 }
 
@@ -98,21 +96,27 @@ export function usePushNotifications(id: string | undefined) {
     const notificationListener = useRef<NotificationsModule.EventSubscription | undefined>(undefined);
     const responseListener = useRef<NotificationsModule.EventSubscription | undefined>(undefined);
 
+    // Asks only after sign-in, and links this phone to whoever is signed in now.
+    useEffect(() => {
+        if (!Notifications || !id) return;
+        let active = true;
+        registerForPushNotificationsAsync().then(token => {
+            if (!token || !active) return;
+            setExpoPushToken(token);
+            void saveTokenToProfile(id, token);
+        });
+        return () => {
+            active = false;
+        };
+    }, [id]);
+
     useEffect(() => {
         if (!Notifications) return;
-        registerForPushNotificationsAsync().then(token => {
-            if (token) {
-                setExpoPushToken(token);
-                saveTokenToProfile(token);
-            }
-        });
-
         notificationListener.current = Notifications.addNotificationReceivedListener(notification => {
             setNotification(notification);
         });
 
         responseListener.current = Notifications.addNotificationResponseReceivedListener(response => {
-            console.log('User tapped notification:', response);
             const data = response.notification.request.content.data;
             if (data?.conversationId) {
                 router.push(`/messages/${data.conversationId}` as any);
@@ -127,19 +131,7 @@ export function usePushNotifications(id: string | undefined) {
             notificationListener.current && notificationListener.current.remove();
             responseListener.current && responseListener.current.remove();
         };
-    }, []);
-
-    async function saveTokenToProfile(token: string) {
-        try {
-            const { data: { session } } = await supabase.auth.getSession();
-            if (!session) return;
-
-            await userService.updateProfile(session.user.id, { expo_push_token: token });
-            console.log('Push token saved successfully.');
-        } catch (e) {
-            console.error('Failed to save push token:', e);
-        }
-    }
+    }, [router]);
 
     return {
         expoPushToken,

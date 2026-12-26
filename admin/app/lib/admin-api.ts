@@ -20,6 +20,12 @@ export async function getAdminAccessToken() {
   return session?.access_token || null;
 }
 
+export async function hasSecondFactor() {
+  const { data, error } = await useAdminSupabase().auth.mfa.getAuthenticatorAssuranceLevel();
+  if (error) throw error;
+  return data.currentLevel === 'aal2';
+}
+
 export async function ensureAdminSession() {
   const token = await getAdminAccessToken();
   if (!token) {
@@ -33,6 +39,7 @@ export async function ensureAdminSession() {
     },
   });
 
+  // With ADMIN_REQUIRE_MFA on, the API refuses until the second factor is given.
   if (response.status === 401 || response.status === 403) {
     return null;
   }

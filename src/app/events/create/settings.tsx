@@ -4,6 +4,7 @@ import { BrandSheet, WellcomeBottomBar, WellcomeButton } from '@/components/ui/w
 import { KeyboardAwareScrollView } from '@/components/ui/KeyboardAwareScrollView';
 import { SelectionCard } from '@/components/ui/SelectionCard';
 import { WizardProgress } from '@/components/ui/WizardProgress';
+import { findVenue } from '@/entities/event/model/venue';
 import { firstInvalidStep, validateCompleteEvent } from '@/features/create-event/model/eventCreationValidation';
 import { EVENT_CREATION_RETURN_ROUTE } from '@/features/create-event/model/payoutReturn';
 import { EventDraftApiError } from '@/services/api/EventDraftService';
@@ -141,6 +142,7 @@ export default function EventCreateReview() {
                     </ReviewSection>
 
                     <ReviewSection title="Local" onEdit={() => router.dismissTo('/events/create/location')}>
+                        <ReviewLine label="Tipo de lugar" value={findVenue(creation.data.location.venueType)?.label ?? 'Pendente'} />
                         <Text style={styles.addressText}>{creation.data.location.address || 'Endereço pendente'}</Text>
                         <Text style={styles.addressMeta}>{[creation.data.location.city, creation.data.location.state].filter(Boolean).join(' - ') || 'Cidade pendente'}</Text>
                         <View style={[styles.pinPill, creation.data.location.confirmed ? styles.pinPillOk : styles.pinPillPending]}>
@@ -167,7 +169,7 @@ export default function EventCreateReview() {
                         />
                         <SelectionCard
                             label="Requer minha aprovação"
-                            description="Você analisa a solicitação antes da confirmação e do pagamento."
+                            description="O convidado paga para reservar a vaga e você decide se aprova. Se recusar, o valor é devolvido por inteiro."
                             selected={creation.data.details.accessType === 'OPEN_WITH_APPROVAL'}
                             onPress={() => creation.setAccessType('OPEN_WITH_APPROVAL')}
                         />

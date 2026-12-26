@@ -4,6 +4,7 @@ import { Event, UpdateEventDTO } from '../../domain/entities/Event';
 import { INVALID_EVENT_PRICE_MESSAGE, isValidEventPrice } from '../../domain/constants/payments';
 import { UserRepository } from '../../domain/repositories/UserRepository';
 import { EventCreationError } from '../errors/EventCreationError';
+import { VENUE_PERMISSION_MESSAGE, venueNeedsPermission } from '../../domain/services/VenuePolicy';
 import { PaymentStatus } from '../../domain/value-objects/PaymentStatus';
 
 const CONTRACT_FIELDS_LOCKED_AFTER_SALE: Array<keyof UpdateEventDTO> = [
@@ -17,6 +18,7 @@ const CONTRACT_FIELDS_LOCKED_AFTER_SALE: Array<keyof UpdateEventDTO> = [
     'state',
     'latitude',
     'longitude',
+    'venueType',
     'accessType',
     'requiresApproval',
     'allowWaitlist',
@@ -36,7 +38,8 @@ export class UpdateEventUseCase {
         private userRepository?: UserRepository,
     ) { }
 
-    async execute(eventId: string, hostId: string, data: UpdateEventDTO): Promise<Event> {
+    async execute(eventId: string, hostId: string, input: UpdateEventDTO, venuePermissionConfirmed = false): Promise<Event> {
+        const data: UpdateEventDTO = { ...input };
         const event = await this.eventRepository.findById(eventId);
         if (!event) {
             throw new Error('Event not found');
@@ -55,7 +58,10 @@ export class UpdateEventUseCase {
 
         if (hasSaleHistory) {
             const lockedChanges = CONTRACT_FIELDS_LOCKED_AFTER_SALE.filter((field) =>
-                data[field] !== undefined && !this.valuesEqual(data[field], (event as any)[field])
+                data[field] !== undefined
+                // Events published before the field existed may still inform it.
+                && !(field === 'venueType' && !event.venueType)
+                && !this.valuesEqual(data[field], (event as any)[field])
             );
             if (lockedChanges.length > 0) {
                 const fieldErrors = Object.fromEntries(lockedChanges.map((field) => [
@@ -99,6 +105,16 @@ export class UpdateEventUseCase {
             if (data.latitude === undefined || data.longitude === undefined) {
                 fieldErrors.coordinates = 'Confirme o novo endereco no mapa';
             }
+        }
+        const nextVenueType = data.venueType ?? event.venueType;
+        const placeChanged = (data.location !== undefined && data.location !== event.location)
+            || (data.venueType !== undefined && data.venueType !== event.venueType);
+        if (nextVenueType && placeChanged) {
+            const needsPermission = venueNeedsPermission(nextVenueType);
+            if (needsPermission && !venuePermissionConfirmed) {
+                fieldErrors.venuePermissionConfirmed = VENUE_PERMISSION_MESSAGE;
+            }
+            data.venuePermissionConfirmedAt = needsPermission ? new Date() : null;
         }
         if ((data.latitude === undefined) !== (data.longitude === undefined)) {
             fieldErrors.coordinates = 'Informe latitude e longitude juntas';

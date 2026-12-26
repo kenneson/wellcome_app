@@ -2,7 +2,9 @@ import { EventRegistration } from '../../domain/entities/EventRegistration';
 import { EventRegistrationRepository } from '../../domain/repositories/EventRegistrationRepository';
 import { EventRepository } from '../../domain/repositories/EventRepository';
 import { EventAccessType } from '../../domain/value-objects/EventAccessType';
+import { ModerationRepository } from '../../domain/repositories/ModerationRepository';
 import { NotificationType } from '../../domain/value-objects/NotificationType';
+import { PaymentStatus } from '../../domain/value-objects/PaymentStatus';
 import { RegistrationStatus } from '../../domain/value-objects/RegistrationStatus';
 import { SendNotificationUseCase } from './SendNotificationUseCase';
 import { isEventOpenForRegistration } from '../../domain/services/EventAvailability';
@@ -19,12 +21,21 @@ export interface JoinEventDTO {
     answers?: { questionId: string; answer: string }[];
 }
 
+/** Deliberately vague: the person must not learn that they were blocked. */
+export class RegistrationUnavailableError extends Error {
+    constructor() {
+        super('Este evento não está disponível para inscrição.');
+        this.name = 'RegistrationUnavailableError';
+    }
+}
+
 export class JoinEventUseCase {
     constructor(
         private eventRegistrationRepository: EventRegistrationRepository,
         private eventRepository: EventRepository,
         private sendNotificationUseCase: SendNotificationUseCase,
-        private chatService?: ChatService
+        private chatService?: ChatService,
+        private blocks?: Pick<ModerationRepository, 'isBlockedEitherWay'>
     ) { }
 
     async execute(data: JoinEventDTO): Promise<EventRegistration> {
@@ -47,7 +58,17 @@ export class JoinEventUseCase {
         const existingRegistrations = await this.eventRegistrationRepository.findByUserId(data.userId);
         const existingForEvent = existingRegistrations.find(r => r.eventId === data.eventId);
 
-        if (existingForEvent) {
+        const alreadyIn = existingForEvent
+            && [RegistrationStatus.PENDING, RegistrationStatus.APPROVED, RegistrationStatus.WAITLIST].includes(existingForEvent.status);
+        if (!alreadyIn && await this.blocks?.isBlockedEitherWay(data.userId, event.hostId)) {
+            throw new RegistrationUnavailableError();
+        }
+
+        const canReopen = Boolean(existingForEvent && this.eventRegistrationRepository.createWithCapacityGuard)
+            && [RegistrationStatus.EXPIRED, RegistrationStatus.CANCELLED].includes(existingForEvent!.status)
+            && [PaymentStatus.PENDING, PaymentStatus.EXPIRED].includes(existingForEvent!.paymentStatus as PaymentStatus);
+
+        if (existingForEvent && !canReopen) {
             // Never cascade-delete financial history or an in-flight refund when retrying a join.
             if (existingForEvent.paymentStatus) return existingForEvent;
             if (
@@ -67,7 +88,7 @@ export class JoinEventUseCase {
                 eventId: data.eventId,
                 userId: data.userId,
                 answers: data.answers,
-            });
+            }, undefined, canReopen ? existingForEvent!.id : undefined);
         } else {
             const reservedBookings = event.bookings?.filter((booking) =>
                 registrationHoldsCapacity(event, booking)

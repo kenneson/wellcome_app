@@ -27,6 +27,12 @@ export interface UserProfile {
     pixKeyType?: string | null;
 }
 
+/** The server answered that this person has no profile yet, unlike a failed connection. */
+export class ProfileNotFoundError extends Error {}
+
+/** The moderation team paused this account. The message comes from the server, ready to show. */
+export class AccountSuspendedError extends Error {}
+
 export class UserService {
     private apiUrl = `${API_URL}/users`;
 
@@ -34,7 +40,7 @@ export class UserService {
         const { data: { session } } = await supabase.auth.getSession();
 
         if (!session?.access_token) {
-            throw new Error('Sessao expirada. Faca login novamente.');
+            throw new Error('Sua sessão expirou. Entre novamente.');
         }
 
         return {
@@ -60,6 +66,11 @@ export class UserService {
             headers: await this.getOptionalAuthHeaders(),
         });
         if (!response.ok) {
+            if (response.status === 404) throw new ProfileNotFoundError('Profile not found');
+            if (response.status === 401) {
+                const { message } = await response.json().catch(() => ({ message: undefined }));
+                if (/suspensa/.test(message ?? '')) throw new AccountSuspendedError(message);
+            }
             throw new Error('Failed to fetch profile');
         }
         return response.json();
@@ -82,15 +93,16 @@ export class UserService {
         return response.json();
     }
 
-    async deleteAccount(): Promise<void> {
+    async deleteAccount(appleAuthorizationCode?: string): Promise<void> {
         const response = await fetch(`${this.apiUrl}/me/account`, {
             method: 'DELETE',
-            headers: await this.getAuthHeaders(false),
+            headers: await this.getAuthHeaders(!!appleAuthorizationCode),
+            ...(appleAuthorizationCode ? { body: JSON.stringify({ appleAuthorizationCode }) } : {}),
         });
 
         if (!response.ok) {
             const err = await response.json().catch(() => ({}));
-            throw new Error(err.message || 'Nao foi possivel excluir a conta');
+            throw new Error(err.message || 'Não foi possível excluir a conta.');
         }
     }
 }

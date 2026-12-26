@@ -16,6 +16,7 @@ import {
     TouchableOpacity,
     View,
 } from 'react-native';
+import { confirmIdentity } from '@/shared/lib/confirmIdentity';
 import { friendlyErrorMessage } from '@/shared/lib/errorMessages';
 import { resetToLogin } from '@/shared/lib/navigation';
 
@@ -105,6 +106,7 @@ export default function WalletScreen() {
                     onPress: async () => {
                         setRequesting(true);
                         try {
+                            if (!await confirmIdentity('Confirme que é você para sacar')) return;
                             await walletService.requestWithdrawal(balance);
                             Alert.alert(
                                 '✅ Solicitação enviada!',

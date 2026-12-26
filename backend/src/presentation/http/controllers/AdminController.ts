@@ -5,6 +5,8 @@ import { prisma } from '../../../infrastructure/database/prismaClient';
 import { supabaseAdmin } from '../../../infrastructure/external/supabaseClient';
 import { ForbiddenRequestError, UnauthorizedRequestError, requireAdminUser } from '../helpers/auth';
 import { GetPlatformEconomicsUseCase } from '../../../application/use-cases/GetPlatformEconomicsUseCase';
+import { SendNotificationUseCase } from '../../../application/use-cases/SendNotificationUseCase';
+import { NotificationType } from '../../../domain/value-objects/NotificationType';
 import { HostFundsSettlementJob } from '../../../application/services/HostFundsSettlementJob';
 
 const listKycQuerySchema = z.object({
@@ -18,8 +20,19 @@ const rejectKycBodySchema = z.object({
 export class AdminController {
     constructor(
         private getPlatformEconomicsUseCase?: GetPlatformEconomicsUseCase,
-        private settlementJob?: Pick<HostFundsSettlementJob, 'run' | 'latestReport'>
+        private settlementJob?: Pick<HostFundsSettlementJob, 'run' | 'latestReport'>,
+        private notifications?: Pick<SendNotificationUseCase, 'execute'>
     ) {}
+
+    /** The decision is already saved, so a failed notice must not fail the request. */
+    private async notifyKycDecision(request: FastifyRequest, userId: string, title: string, body: string) {
+        try {
+            const user = await prisma.user.findUnique({ where: { id: userId }, select: { expoPushToken: true } });
+            await this.notifications?.execute(userId, user?.expoPushToken ?? null, title, body, NotificationType.ACCOUNT_SECURITY, {});
+        } catch (error) {
+            request.log.error({ err: error }, 'KYC decision notice failed');
+        }
+    }
 
     async settlementReport(request: FastifyRequest, reply: FastifyReply) {
         try {
@@ -183,6 +196,7 @@ export class AdminController {
                 where: { id },
                 select: { id: true, kycStatus: true, kycReviewedAt: true, kycRejectionReason: true },
             });
+            await this.notifyKycDecision(request, id, 'Identidade confirmada', 'Sua verificação foi aprovada. Você já pode publicar eventos pagos.');
             return reply.send(user);
         } catch (error) {
             return this.handleAuthError(error, reply);
@@ -212,6 +226,7 @@ export class AdminController {
                 where: { id },
                 select: { id: true, kycStatus: true, kycReviewedAt: true, kycRejectionReason: true },
             });
+            await this.notifyKycDecision(request, id, 'Verificação não aprovada', `Motivo: ${reason}. Você pode enviar as fotos de novo.`);
             return reply.send(user);
         } catch (error) {
             if (error instanceof z.ZodError) {

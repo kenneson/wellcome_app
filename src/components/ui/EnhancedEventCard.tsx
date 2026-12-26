@@ -2,6 +2,7 @@ import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Image } from 'expo-image';
 import { AppIcon as Ionicons } from '@/components/ui/icon';
+import { findVenue } from '@/entities/event/model/venue';
 import { BorderRadius, Elevation, Palette, Spacing } from '@/shared/constants/theme';
 import { DEFAULT_PLACEHOLDER_IMAGE } from '@/shared/lib/styles';
 import { formatPrice, formatEventDate, formatSpotsAvailable } from '@/utils/formatters';
@@ -18,6 +19,7 @@ interface EnhancedEventCardProps {
       fullName?: string;
     };
     location?: string;
+    venueType?: string | null;
     event_date?: string;
     eventDate?: string;
     end_time?: string;
@@ -58,6 +60,7 @@ export function EnhancedEventCard({ event, onPress }: EnhancedEventCardProps) {
   const taken = Math.min(maxGuests, Math.max(0, Number(rawTaken) || 0));
   const spotsLabel = formatSpotsAvailable(taken, maxGuests);
 
+  const venueLabel = findVenue(event.venueType)?.badge;
   const tags = [...(cuisineTypes || []), ...(event.vibe || [])].slice(0, 2);
   const remaining = Math.max(0, maxGuests - taken);
   const soldOut = remaining === 0;
@@ -91,7 +94,7 @@ export function EnhancedEventCard({ event, onPress }: EnhancedEventCardProps) {
       onPress={onPress}
       activeOpacity={0.9}
       accessibilityRole="button"
-      accessibilityLabel={`Evento: ${event.title}. Anfitrião: ${hostName}. ${formatEventDate(eventDate || '')}. ${formatPrice(event.price)} por pessoa. ${spotsLabel}`}
+      accessibilityLabel={`Evento: ${event.title}. Anfitrião: ${hostName}. ${formatEventDate(eventDate || '')}. ${formatPrice(event.price)} por pessoa. ${spotsLabel}${venueLabel ? `. ${venueLabel}` : ''}`}
       accessibilityHint="Toque para ver detalhes do evento"
     >
       <View style={styles.imageContainer}>
@@ -129,8 +132,13 @@ export function EnhancedEventCard({ event, onPress }: EnhancedEventCardProps) {
         <Text style={styles.title} numberOfLines={2}>{event.title}</Text>
         {!!meta && <Text style={styles.meta} numberOfLines={1}>{meta}</Text>}
 
-        {tags.length > 0 && (
+        {(tags.length > 0 || !!venueLabel) && (
           <View style={styles.tagsContainer}>
+            {!!venueLabel && (
+              <View style={[styles.tag, styles.venueTag]}>
+                <Text style={[styles.tagText, styles.venueTagText]}>{venueLabel}</Text>
+              </View>
+            )}
             {tags.map((tag, index) => (
               <View key={`${tag}-${index}`} style={styles.tag}>
                 <Text style={styles.tagText}>{tag}</Text>
@@ -251,6 +259,12 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: Palette.orangeDarker,
     fontWeight: '700',
+  },
+  venueTag: {
+    backgroundColor: Palette.track,
+  },
+  venueTagText: {
+    color: Palette.inkSoft,
   },
   footer: {
     flexDirection: 'row',

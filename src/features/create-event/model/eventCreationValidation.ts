@@ -1,7 +1,17 @@
 import { EventCreationState } from '@/entities/event/model/types';
+import { findVenue } from '@/entities/event/model/venue';
 import { INVALID_EVENT_PRICE_MESSAGE, isValidEventPrice, parseEventPrice } from '@/shared/config/payments';
 
 export type EventCreationFieldErrors = Record<string, string>;
+
+export function validateVenue(data: EventCreationState): EventCreationFieldErrors {
+    const venue = findVenue(data.location.venueType);
+    if (!venue) return { venueType: 'Escolha o tipo de lugar' };
+    if (venue.permission && !data.location.venuePermissionConfirmed) {
+        return { venuePermissionConfirmed: 'Confirme que você tem permissão para usar este lugar' };
+    }
+    return {};
+}
 
 export function validateEventStep(data: EventCreationState, step: number): EventCreationFieldErrors {
     const errors: EventCreationFieldErrors = {};
@@ -24,6 +34,7 @@ export function validateEventStep(data: EventCreationState, step: number): Event
     }
 
     if (step === 2 || step === 4) {
+        Object.assign(errors, validateVenue(data));
         if (!data.location.address.trim()) errors.location = 'Selecione o endereço do evento';
         if (!data.location.city.trim() || !data.location.state.trim()) errors.city = 'Confirme cidade e estado';
         if (data.location.latitude === null || data.location.longitude === null || !data.location.confirmed) {
@@ -62,7 +73,7 @@ export function firstInvalidStep(errors: EventCreationFieldErrors): number {
     const keys = Object.keys(errors);
     if (keys.some((key) => ['title', 'description', 'coverImageUrl', 'eventType', 'cuisineTypes'].includes(key))) return 0;
     if (keys.some((key) => key === 'dishes' || key.startsWith('dishes.'))) return 1;
-    if (keys.some((key) => ['location', 'city', 'coordinates'].includes(key))) return 2;
+    if (keys.some((key) => ['venueType', 'venuePermissionConfirmed', 'location', 'city', 'coordinates'].includes(key))) return 2;
     if (keys.some((key) => ['eventDate', 'endTime', 'reservationDeadline', 'maxGuests', 'price'].includes(key))) return 3;
     return 4;
 }

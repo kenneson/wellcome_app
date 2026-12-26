@@ -135,6 +135,14 @@ export class AsaasPaymentService implements PaymentGateway, PayoutGateway {
         });
     }
 
+    async listPaymentsByExternalReference(externalReference: string): Promise<ProviderPayment[]> {
+        const query = new URLSearchParams({ externalReference, limit: '100' });
+        const result = await this.request<AsaasListResponse<ProviderPayment & { deleted?: boolean }>>(
+            `/payments?${query.toString()}`
+        );
+        return (result.data ?? []).filter((payment) => !payment.deleted);
+    }
+
     async getPayment(paymentId: string): Promise<ProviderPayment> {
         return this.request<ProviderPayment>(`/payments/${encodeURIComponent(paymentId)}`);
     }

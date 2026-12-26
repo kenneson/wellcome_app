@@ -2,10 +2,11 @@ import { FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { ApproveRegistrationUseCase } from '../../../application/use-cases/ApproveRegistrationUseCase';
 import { CancelEventRegistrationUseCase } from '../../../application/use-cases/CancelEventRegistrationUseCase';
-import { JoinEventUseCase } from '../../../application/use-cases/JoinEventUseCase';
+import { JoinEventUseCase, RegistrationUnavailableError } from '../../../application/use-cases/JoinEventUseCase';
 import { RejectRegistrationUseCase } from '../../../application/use-cases/RejectRegistrationUseCase';
 import { EventRegistration } from '../../../domain/entities/EventRegistration';
 import { EventRegistrationRepository } from '../../../domain/repositories/EventRegistrationRepository';
+import { checkInWindowError } from '../../../domain/services/TicketCheckInPolicy';
 import { UnauthorizedRequestError, getAuthenticatedUserId } from '../helpers/auth';
 
 const createRegistrationSchema = z.object({
@@ -22,7 +23,8 @@ const approveRejectSchema = z.object({
 });
 
 const validateTicketSchema = z.object({
-    bookingId: z.string().uuid()
+    bookingId: z.string().uuid(),
+    eventId: z.string().uuid().optional()
 });
 
 export class EventRegistrationController {
@@ -54,6 +56,9 @@ export class EventRegistrationController {
             if (error instanceof z.ZodError) {
                 return reply.code(400).send({ message: 'Validation error', errors: error.issues });
             }
+            if (error instanceof RegistrationUnavailableError) {
+                return reply.code(403).send({ code: 'REGISTRATION_UNAVAILABLE', message: error.message });
+            }
             if (error.message === 'Event not found') {
                 return reply.code(404).send({ message: error.message });
             }
@@ -84,7 +89,8 @@ export class EventRegistrationController {
             if (error instanceof UnauthorizedRequestError) {
                 return reply.code(401).send({ message: error.message });
             }
-            return reply.code(500).send({ message: 'Internal server error', error });
+            request.log.error({ err: error }, 'Booking request failed');
+            return reply.code(500).send({ message: 'Internal server error' });
         }
     }
 
@@ -110,7 +116,8 @@ export class EventRegistrationController {
             if (error instanceof Error && error.message.startsWith('Unauthorized:')) {
                 return reply.code(403).send({ message: error.message });
             }
-            return reply.code(500).send({ message: 'Internal server error', error });
+            request.log.error({ err: error }, 'Booking request failed');
+            return reply.code(500).send({ message: 'Internal server error' });
         }
     }
 
@@ -127,35 +134,55 @@ export class EventRegistrationController {
             if (error instanceof UnauthorizedRequestError) {
                 return reply.code(401).send({ message: error.message });
             }
-            return reply.code(500).send({ message: 'Internal server error', error });
+            request.log.error({ err: error }, 'Booking request failed');
+            return reply.code(500).send({ message: 'Internal server error' });
         }
     }
 
     async validateTicket(request: FastifyRequest, reply: FastifyReply) {
         try {
-            const { bookingId } = validateTicketSchema.parse(request.body);
+            const { bookingId, eventId } = validateTicketSchema.parse(request.body);
             const hostId = await getAuthenticatedUserId(request);
 
             const registration = await this.eventRegistrationRepository.findById(bookingId);
 
             if (!registration) {
-                return reply.code(404).send({ valid: false, message: 'Ingresso nao encontrado' });
+                return reply.code(404).send({ valid: false, message: 'Ingresso não encontrado' });
             }
 
             if (registration.event?.hostId !== hostId) {
-                return reply.code(403).send({ valid: false, message: 'Voce nao e o anfitriao deste evento' });
+                return reply.code(403).send({ valid: false, message: 'Você não é o anfitrião deste evento' });
+            }
+
+            if (eventId && registration.eventId !== eventId) {
+                return reply.code(400).send({ valid: false, message: 'Este ingresso é de outro evento.' });
             }
 
             if (Number(registration.event?.price) > 0 && !['CONFIRMED', 'PARTIALLY_REFUNDED'].includes(registration.paymentStatus || '')) {
                 return reply.code(400).send({ valid: false, message: 'Pagamento não confirmado ou estornado' });
             }
             if (registration.status !== 'APPROVED') {
-                return reply.code(400).send({ valid: false, message: `Inscricao com status: ${registration.status}` });
+                return reply.code(400).send({ valid: false, message: 'Esta inscrição não está aprovada.' });
+            }
+
+            const windowError = checkInWindowError(registration.event);
+            if (windowError) return reply.code(400).send({ valid: false, message: windowError });
+
+            if (registration.checkedInAt || !await this.eventRegistrationRepository.checkIn(bookingId, hostId)) {
+                const usedAt = registration.checkedInAt
+                    ?? (await this.eventRegistrationRepository.findById(bookingId))?.checkedInAt;
+                const when = usedAt && new Date(usedAt).toLocaleString('pt-BR', {
+                    timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
+                });
+                return reply.code(409).send({
+                    valid: false,
+                    message: `Ingresso já utilizado${when ? ` em ${when}` : ''}. Confira se é a mesma pessoa.`,
+                });
             }
 
             return reply.send({
                 valid: true,
-                message: 'Ingresso valido!',
+                message: 'Entrada registrada.',
                 booking: {
                     id: registration.id,
                     status: registration.status,
@@ -177,7 +204,8 @@ export class EventRegistrationController {
             if (error instanceof z.ZodError) {
                 return reply.code(400).send({ valid: false, message: 'Dados invalidos' });
             }
-            return reply.code(500).send({ valid: false, message: 'Erro interno' });
+            request.log.error({ err: error }, 'Ticket validation failed');
+            return reply.code(500).send({ valid: false, message: 'Não foi possível conferir o ingresso. Tente de novo.' });
         }
     }
 }

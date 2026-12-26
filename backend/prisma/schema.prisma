@@ -42,6 +42,7 @@ model User {
   pendingWalletBalance Decimal             @default(0) @map("pending_wallet_balance") @db.Decimal(10, 2)
   pixKey               String?             @map("pix_key")
   pixKeyType           String?             @map("pix_key_type")
+  pixKeyChangedAt      DateTime?           @map("pix_key_changed_at") @db.Timestamptz(6)
   withdrawals          WithdrawalRequest[]
   approvedWithdrawals  WithdrawalRequest[] @relation("WithdrawalApprovedBy")
   walletTransactions   WalletTransaction[]
@@ -52,7 +53,12 @@ model User {
   kycSimilarityScore   Float?              @map("kyc_similarity_score")
   kycSubmittedAt       DateTime?           @map("kyc_submitted_at") @db.Timestamptz(6)
   kycReviewedAt        DateTime?           @map("kyc_reviewed_at") @db.Timestamptz(6)
+  kycConsentAt         DateTime?           @map("kyc_consent_at") @db.Timestamptz(6)
   kycRejectionReason   String?             @map("kyc_rejection_reason")
+  suspendedAt          DateTime?           @map("suspended_at") @db.Timestamptz(6)
+  suspensionReason     String?             @map("suspension_reason")
+  adultConfirmedAt     DateTime?           @map("adult_confirmed_at") @db.Timestamptz(6)
+  termsAcceptedAt      DateTime?           @map("terms_accepted_at") @db.Timestamptz(6)
   billingProfile       BillingProfile?
   paymentCards         PaymentCard[]
   hostedConversations  ChatConversation[]  @relation("ChatConversationHost")
@@ -80,6 +86,8 @@ model Event {
   imageGallery          String[]           @default([]) @map("image_gallery")
   latitude              Float?
   longitude             Float?
+  venueType             String?            @map("venue_type")
+  venuePermissionConfirmedAt DateTime?     @map("venue_permission_confirmed_at") @db.Timestamptz(6)
   price                 Decimal?           @default(0) @db.Decimal
   eventType             String?            @map("event_type")
   cuisineTypes          String[]           @default([]) @map("cuisine_types")
@@ -145,6 +153,8 @@ model Booking {
   cancellationPenaltyRate Decimal?      @map("cancellation_penalty_rate") @db.Decimal(5, 2)
   attendedBefore  Boolean              @default(false) @map("attended_before")
   noShowCount     Int                  @default(0) @map("no_show_count")
+  checkedInAt     DateTime?            @map("checked_in_at") @db.Timestamptz(6)
+  checkedInBy     String?              @map("checked_in_by") @db.Uuid
   event           Event                @relation(fields: [eventId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "event_participants_event_fkey")
   guest           User                 @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "event_participants_user_fkey")
   answers         RegistrationAnswer[]
@@ -342,6 +352,7 @@ enum ReportTargetType {
   EVENT
   USER
   REVIEW
+  MESSAGE
 
   @@schema("public")
 }
@@ -987,6 +998,7 @@ enum NotificationType {
   REGISTRATION_EXPIRED
   WAITLIST_PROMOTED
   CHAT_MESSAGE
+  ACCOUNT_SECURITY
 
   @@schema("public")
 }

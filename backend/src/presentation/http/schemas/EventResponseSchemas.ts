@@ -16,6 +16,7 @@ export const eventListResponseSchema = {
             location: { type: 'string' },
             city: { type: 'string', nullable: true },
             state: { type: 'string', nullable: true },
+            venueType: { type: 'string', nullable: true },
             distanceKm: { type: 'number', nullable: true },
             coverImageUrl: { type: 'string', nullable: true },
             eventType: { type: 'string', nullable: true },

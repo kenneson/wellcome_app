@@ -1,6 +1,8 @@
 import { SelectionSection } from '@/components/ui/SelectionSection';
 import { LocationAutocomplete } from '@/components/ui/LocationAutocomplete';
+import { VenueTypeSelector } from '@/components/ui/VenueTypeSelector';
 import { LocationMap } from '@/components/ui/LocationMap';
+import { validateVenue } from '@/features/create-event/model/eventCreationValidation';
 import { eventService } from '@/services/api/EventService';
 import { EventCreationProvider, useEventCreation } from '@/shared/context/EventCreationContext';
 import { INVALID_EVENT_PRICE_MESSAGE, isValidEventPrice, parseEventPrice } from '@/shared/config/payments';
@@ -79,6 +81,13 @@ function EditEventForm() {
             data.location.latitude === null || data.location.longitude === null || !data.location.confirmed
         ) {
             Alert.alert('Revise o evento', 'Confirme título, data e localização completa antes de salvar.');
+            return;
+        }
+
+        // Older events have no type; only ask for permission once the host picks one.
+        const venueErrors = data.location.venueType ? Object.values(validateVenue(data)) : [];
+        if (venueErrors.length > 0) {
+            Alert.alert('Revise o lugar', venueErrors[0]);
             return;
         }
 
@@ -260,6 +269,15 @@ function EditEventForm() {
                 )}
 
                 {/* Location */}
+                <View style={styles.inputGroup}>
+                    <Text style={styles.label}>Tipo de lugar</Text>
+                    <VenueTypeSelector
+                        value={data.location.venueType}
+                        permissionConfirmed={data.location.venuePermissionConfirmed}
+                        onChange={updateLocation}
+                    />
+                </View>
+
                 <View style={styles.inputGroup}>
                     <Text style={styles.label}>Localização (Endereço)</Text>
                     <TouchableOpacity style={styles.locationButton} onPress={() => setShowLocationSearch(true)} accessibilityRole="button" accessibilityLabel="Buscar endereço">

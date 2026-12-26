@@ -23,6 +23,8 @@ export class PrismaEventRepository implements EventRepository {
                 state: eventData.state,
                 latitude: eventData.latitude,
                 longitude: eventData.longitude,
+                venueType: eventData.venueType ?? null,
+                venuePermissionConfirmedAt: eventData.venuePermissionConfirmedAt ?? null,
                 coverImageUrl: eventData.coverImageUrl,
                 imageGallery: eventData.imageGallery,
                 eventType: eventData.eventType,
@@ -80,6 +82,7 @@ export class PrismaEventRepository implements EventRepository {
         const now = new Date();
         where.eventDate = { gt: now };
         where.cancelledAt = null;
+        where.host = { suspendedAt: null };
 
         if (filters?.priceMin !== undefined) where.price = { ...where.price, gte: filters.priceMin };
         if (filters?.priceMax !== undefined) where.price = { ...where.price, lte: filters.priceMax };
@@ -175,6 +178,8 @@ export class PrismaEventRepository implements EventRepository {
         if (eventData.state !== undefined) updateData.state = eventData.state;
         if (eventData.latitude !== undefined) updateData.latitude = eventData.latitude;
         if (eventData.longitude !== undefined) updateData.longitude = eventData.longitude;
+        if (eventData.venueType !== undefined) updateData.venueType = eventData.venueType;
+        if (eventData.venuePermissionConfirmedAt !== undefined) updateData.venuePermissionConfirmedAt = eventData.venuePermissionConfirmedAt;
         if (eventData.coverImageUrl !== undefined) updateData.coverImageUrl = eventData.coverImageUrl;
         if (eventData.imageGallery !== undefined) updateData.imageGallery = eventData.imageGallery;
         if (eventData.eventType !== undefined) updateData.eventType = eventData.eventType;
@@ -329,6 +334,8 @@ export class PrismaEventRepository implements EventRepository {
             state: prismaEvent.state ?? null,
             latitude: prismaEvent.latitude,
             longitude: prismaEvent.longitude,
+            venueType: prismaEvent.venueType ?? null,
+            venuePermissionConfirmedAt: prismaEvent.venuePermissionConfirmedAt ?? null,
             coverImageUrl: prismaEvent.coverImageUrl,
             imageGallery: prismaEvent.imageGallery || [],
             eventType: prismaEvent.eventType,

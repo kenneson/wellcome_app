@@ -22,7 +22,9 @@ import React, { useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Platform, Share, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { KeyboardAwareScrollView } from '@/components/ui/KeyboardAwareScrollView';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { findVenue } from '@/entities/event/model/venue';
 import MapView, { Marker } from 'react-native-maps';
+import { openLogin } from '@/shared/lib/navigation';
 import { friendlyErrorMessage } from '@/shared/lib/errorMessages';
 
 // Map facilities/rules to icons/labels
@@ -110,6 +112,8 @@ export default function EventDetailsScreen() {
 
         } catch (error) {
             console.error(error);
+            // A failed background refresh keeps what is already on the screen.
+            if (quiet) return;
             Alert.alert('Erro', 'Não foi possível carregar o evento.');
             router.back();
         } finally {
@@ -127,6 +131,10 @@ export default function EventDetailsScreen() {
         if (!event) return;
         if (registrationClosed) {
             Alert.alert('Inscrições encerradas', 'O prazo para participar deste evento terminou.');
+            return;
+        }
+        if (!currentUserId) {
+            openLogin(`/events/${id}/join`);
             return;
         }
         router.push(`/events/${id}/join`);
@@ -313,6 +321,7 @@ export default function EventDetailsScreen() {
         return (idxA === -1 ? 999 : idxA) - (idxB === -1 ? 999 : idxB);
     });
 
+    const venue = findVenue(event.venueType);
     const hasPending = pendingRegistrationCount > 0;
     const bottomBarPadding = { paddingBottom: Math.max(insets.bottom, Spacing.lg) + Spacing.sm };
     const joinDisabled = isFull && !event.allowWaitlist;
@@ -358,7 +367,7 @@ export default function EventDetailsScreen() {
                         <View style={styles.heroButtonGroup}>
                             {!isHost && (
                                 <TouchableOpacity
-                                    onPress={() => setReportVisible(true)}
+                                    onPress={() => currentUserId ? setReportVisible(true) : openLogin(`/events/${id}`)}
                                     style={styles.heroButton}
                                     activeOpacity={0.8}
                                     accessibilityRole="button"
@@ -447,10 +456,7 @@ export default function EventDetailsScreen() {
                             cachePolicy="memory-disk"
                         />
                         <View style={styles.flex}>
-                            <View style={styles.inlineRow}>
-                                <Text style={styles.hostRowName} numberOfLines={1}>{hostName}</Text>
-                                <Ionicons name="checkmark-circle" size={16} color={Palette.orange} />
-                            </View>
+                            <Text style={styles.hostRowName} numberOfLines={1}>{hostName}</Text>
                             <Text style={styles.hostRowMeta} numberOfLines={1}>
                                 {event.location || event.host?.neighborhood || 'Localização não informada'}
                             </Text>
@@ -583,10 +589,6 @@ export default function EventDetailsScreen() {
                                         )}
                                     </View>
                                 </View>
-                                <View style={styles.ratingChip}>
-                                    <Ionicons name="star" size={14} color={Palette.star} />
-                                    <Text style={styles.ratingChipText}>4.9</Text>
-                                </View>
                             </View>
 
                             <View style={styles.hostFacts}>
@@ -659,6 +661,7 @@ export default function EventDetailsScreen() {
                     {/* Location */}
                     <View style={styles.section}>
                         <Text style={styles.sectionTitle}>Sobre o local</Text>
+                        {!!venue && <Text style={[styles.body, styles.venueLabel]}>{venue.badge}</Text>}
 
                         <View style={styles.mapBox}>
                             {mapCoordinate ? (
@@ -714,7 +717,7 @@ export default function EventDetailsScreen() {
                         >
                             <Ionicons name="location-outline" size={18} color={Palette.muted} />
                             <Text style={styles.addressText}>
-                                {event.location || event.host?.neighborhood}, Florianópolis
+                                {event.location || [event.city, event.state].filter(Boolean).join(' - ') || 'Local informado após a confirmação'}
                             </Text>
                             <Ionicons name="navigate-circle-outline" size={20} color={Palette.orangeDeep} />
                         </TouchableOpacity>
@@ -825,8 +828,8 @@ export default function EventDetailsScreen() {
                         <View style={styles.flex}>
                             <Text style={styles.totalLabel}>TOTAL</Text>
                             <View style={styles.priceRow}>
-                                <Text style={styles.totalPrice}>R$ {event.price}</Text>
-                                <Text style={styles.totalUnit}>/ pessoa</Text>
+                                <Text style={styles.totalPrice}>{formatPrice(event.price)}</Text>
+                                {isPaidEvent && <Text style={styles.totalUnit}>/ pessoa</Text>}
                             </View>
                             {requiresHostApproval && (
                                 <Text style={styles.approvalHint}>Exige aprovação do anfitrião</Text>
@@ -992,6 +995,7 @@ const styles = StyleSheet.create({
     section: { marginBottom: Spacing.xxl },
     sectionTitle: { fontSize: 18, fontWeight: '800', color: Palette.ink, marginBottom: Spacing.md },
     body: { fontSize: 15, lineHeight: 22, color: Palette.inkSoft },
+    venueLabel: { marginBottom: Spacing.md },
     card: {
         backgroundColor: Palette.surface,
         borderWidth: 1,
@@ -1065,16 +1069,6 @@ const styles = StyleSheet.create({
         paddingVertical: 2,
     },
     superhostText: { fontSize: 10, fontWeight: '800', letterSpacing: 0.6, color: '#FFFFFF' },
-    ratingChip: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 4,
-        backgroundColor: Palette.paper,
-        borderRadius: BorderRadius.full,
-        paddingHorizontal: 10,
-        paddingVertical: 5,
-    },
-    ratingChipText: { fontSize: 12, fontWeight: '800', color: Palette.ink },
     hostFacts: { gap: 10, marginBottom: Spacing.lg },
     hostFact: { flex: 1, fontSize: 14, color: Palette.inkSoft, marginLeft: 6 },
     mapBox: {

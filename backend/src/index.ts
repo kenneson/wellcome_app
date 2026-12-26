@@ -68,8 +68,12 @@ import { WithdrawalController } from './presentation/http/controllers/Withdrawal
 import { ForbiddenRequestError, getAuthenticatedUserContext, getAuthenticatedUserId } from './presentation/http/helpers/auth';
 import { getMinimumWithdrawalAmount, getProcessingFeePayer } from './domain/services/PaymentEconomics';
 import { eventListResponseSchema } from './presentation/http/schemas/EventResponseSchemas';
+import { registerContentFilter } from './presentation/http/security/contentFilter';
+import { AppleSignInService } from './infrastructure/external/AppleSignInService';
+import { registerSecurityHeaders } from './presentation/http/security/securityHeaders';
 import { registerRateLimit } from './presentation/http/security/rateLimit';
 import { AuditTrail } from './application/services/AuditTrail';
+import { KYC_RETENTION_INTERVAL_MS, KycPhotoRetentionJob } from './application/services/KycPhotoRetentionJob';
 import { HOST_FUNDS_SETTLEMENT_INTERVAL_MS, HostFundsSettlementJob } from './application/services/HostFundsSettlementJob';
 import { OpsAlerter, createWebhookAlertTransport } from './application/services/OpsAlerter';
 import { PrismaAuditLogRepository } from './infrastructure/repositories/PrismaAuditLogRepository';
@@ -90,7 +94,11 @@ const fastify = Fastify({
             'req.body.creditCard.ccv',
         ],
     },
-    trustProxy: 1,
+    // Easypanel's proxy reaches the container over the private Docker network. A direct client
+    // comes from a public address, so its X-Forwarded-For is ignored by the rate limiter.
+    trustProxy: ['loopback', 'uniquelocal'],
+    // The largest payload is an event draft, far below this.
+    bodyLimit: 256 * 1024,
     routerOptions: { ignoreTrailingSlash: true },
 });
 
@@ -127,6 +135,8 @@ const start = async () => {
             credentials: true
         });
 
+        registerSecurityHeaders(fastify);
+        registerContentFilter(fastify);
         registerRateLimit(fastify);
 
         const enableApiDocs = process.env.NODE_ENV !== 'production' || process.env.ENABLE_API_DOCS === 'true';
@@ -248,6 +258,15 @@ const start = async () => {
         settlementTimer.unref();
         fastify.addHook('onClose', async () => { clearInterval(settlementTimer); await settlementRun; });
         runHostFundsSettlement();
+        const kycPhotoRetentionJob = new KycPhotoRetentionJob(accountDeletionGateway);
+        const runKycPhotoRetention = () => {
+            kycPhotoRetentionJob.run()
+                .catch((error) => fastify.log.error({ err: error }, 'KYC photo retention failed'));
+        };
+        const kycRetentionTimer = setInterval(runKycPhotoRetention, KYC_RETENTION_INTERVAL_MS);
+        kycRetentionTimer.unref();
+        fastify.addHook('onClose', async () => { clearInterval(kycRetentionTimer); });
+        runKycPhotoRetention();
         const geoapifyLocationService = new GeoapifyLocationService();
 
         // Use Cases
@@ -280,7 +299,7 @@ const start = async () => {
             notifications: sendNotificationUseCase,
         });
         
-        const joinEventUseCase = new JoinEventUseCase(eventRegistrationRepository, eventRepository, sendNotificationUseCase, chatService);
+        const joinEventUseCase = new JoinEventUseCase(eventRegistrationRepository, eventRepository, sendNotificationUseCase, chatService, moderationRepository);
         const cancelEventRegistrationUseCase = new CancelEventRegistrationUseCase(
             eventRegistrationRepository,
             eventRepository,
@@ -353,14 +372,14 @@ const start = async () => {
         const deleteReviewUseCase = new DeleteReviewUseCase(eventReviewRepository);
 
         const getUserProfileUseCase = new GetUserProfileUseCase(userRepository, paymentRepository);
-        const updateUserProfileUseCase = new UpdateUserProfileUseCase(userRepository);
-        const deleteUserAccountUseCase = new DeleteUserAccountUseCase(userRepository, accountDeletionGateway);
+        const updateUserProfileUseCase = new UpdateUserProfileUseCase(userRepository, sendNotificationUseCase);
+        const deleteUserAccountUseCase = new DeleteUserAccountUseCase(userRepository, accountDeletionGateway, new AppleSignInService());
 
         const loginUseCase = new LoginUseCase();
         const registerUseCase = new RegisterUseCase();
 
         // Controllers
-        const eventController = new EventController(createEventUseCase, listEventsUseCase, updateEventUseCase, deleteEventUseCase);
+        const eventController = new EventController(createEventUseCase, listEventsUseCase, updateEventUseCase, deleteEventUseCase, moderationRepository);
         const eventDraftController = new EventDraftController(
             manageEventDraftsUseCase,
             eventController.serializeEvent.bind(eventController),
@@ -378,7 +397,7 @@ const start = async () => {
         const notificationController = new NotificationController(notificationRepository);
         const chatController = new ChatController(chatService);
         const locationController = new LocationController(geoapifyLocationService);
-        const moderationController = new ModerationController(moderationRepository);
+        const moderationController = new ModerationController(moderationRepository, deleteEventUseCase);
         const paymentController = new PaymentController(
             createPaymentCheckoutUseCase,
             createPixPaymentUseCase,
@@ -400,7 +419,7 @@ const start = async () => {
             withdrawalRepository
         );
         const getPlatformEconomicsUseCase = new GetPlatformEconomicsUseCase(paymentRepository);
-        const adminController = new AdminController(getPlatformEconomicsUseCase, hostFundsSettlementJob);
+        const adminController = new AdminController(getPlatformEconomicsUseCase, hostFundsSettlementJob, sendNotificationUseCase);
 
         // Auth Routes
         fastify.post('/auth/login', {
@@ -536,6 +555,8 @@ const start = async () => {
                         state: { type: 'string' },
                         latitude: { type: 'number' },
                         longitude: { type: 'number' },
+                        venueType: { type: 'string', enum: ['CONDO', 'RENTED', 'OUTDOOR', 'HOME'] },
+                        venuePermissionConfirmed: { type: 'boolean' },
                         coverImageUrl: { type: 'string', format: 'uri' },
                         eventType: { type: 'string' },
                         cuisineTypes: { type: 'array', minItems: 1, maxItems: 5, items: { type: 'string' } },
@@ -664,13 +685,13 @@ const start = async () => {
         fastify.post('/reports', {
             schema: {
                 summary: 'Report content',
-                description: 'Denuncia um evento, usuário ou avaliação',
+                description: 'Denuncia um evento, usuário, avaliação ou mensagem',
                 tags: ['Moderation'],
                 body: {
                     type: 'object',
                     required: ['targetType', 'targetId', 'reason'],
                     properties: {
-                        targetType: { type: 'string', enum: ['EVENT', 'USER', 'REVIEW'] },
+                        targetType: { type: 'string', enum: ['EVENT', 'USER', 'REVIEW', 'MESSAGE'] },
                         targetId: { type: 'string' },
                         reason: { type: 'string', enum: ['SPAM', 'HARASSMENT', 'INAPPROPRIATE_CONTENT', 'SCAM', 'VIOLENCE', 'OTHER'] },
                         details: { type: 'string' },
@@ -714,6 +735,28 @@ const start = async () => {
                 },
             },
         }, (req, reply) => moderationController.resolveReport(req, reply));
+
+        const moderationReasonBody = {
+            type: 'object',
+            required: ['reason'],
+            properties: { reason: { type: 'string' } },
+        };
+
+        fastify.post('/admin/users/:id/suspend', {
+            schema: { summary: 'Suspend an account (admin)', tags: ['Moderation', 'Admin'], body: moderationReasonBody },
+        }, (req, reply) => moderationController.suspendUser(req, reply));
+
+        fastify.post('/admin/users/:id/reactivate', {
+            schema: { summary: 'Reactivate a suspended account (admin)', tags: ['Moderation', 'Admin'] },
+        }, (req, reply) => moderationController.reactivateUser(req, reply));
+
+        fastify.post('/admin/events/:id/remove', {
+            schema: { summary: 'Cancel an event and refund guests (admin)', tags: ['Moderation', 'Admin'], body: moderationReasonBody },
+        }, (req, reply) => moderationController.removeEvent(req, reply));
+
+        fastify.delete('/admin/reviews/:id', {
+            schema: { summary: 'Remove a review (admin)', tags: ['Moderation', 'Admin'] },
+        }, (req, reply) => moderationController.removeReview(req, reply));
 
 
         fastify.get('/', {
@@ -954,6 +997,7 @@ const start = async () => {
                     required: ['bookingId'],
                     properties: {
                         bookingId: { type: 'string' },
+                        eventId: { type: 'string' },
                         hostId: { type: 'string' }
                     }
                 },
@@ -1208,7 +1252,8 @@ const start = async () => {
                         birth_decade: { type: 'string', nullable: true },
                         pets: { type: 'string', nullable: true },
                         pix_key: { type: 'string', nullable: true },
-                        pix_key_type: { type: 'string', nullable: true }
+                        pix_key_type: { type: 'string', nullable: true },
+                        confirm_adult_and_terms: { type: 'boolean' }
                     }
                 },
                 response: {
@@ -1244,6 +1289,11 @@ const start = async () => {
                 summary: 'Delete current user account',
                 description: 'Deletes the authenticated account and anonymizes the public profile',
                 tags: ['Users'],
+                body: {
+                    type: 'object',
+                    nullable: true,
+                    properties: { appleAuthorizationCode: { type: 'string', maxLength: 2000 } }
+                },
                 response: {
                     204: {
                         description: 'Account deleted successfully'
@@ -1536,6 +1586,15 @@ const start = async () => {
                             location: { type: 'string' },
                             latitude: { type: 'number', nullable: true },
                             longitude: { type: 'number', nullable: true },
+                            city: { type: 'string', nullable: true },
+                            state: { type: 'string', nullable: true },
+                            locationNeedsReview: { type: 'boolean' },
+                            venueType: { type: 'string', nullable: true },
+                            venuePermissionConfirmed: { type: 'boolean' },
+                            isServedInSequence: { type: 'boolean' },
+                            participantCount: { type: 'integer' },
+                            pendingRegistrationCount: { type: 'integer' },
+                            confirmedRegistrationCount: { type: 'integer' },
                             coverImageUrl: { type: 'string', nullable: true },
                             imageGallery: { type: 'array', items: { type: 'string' } },
                             hostId: { type: 'string' },
@@ -1619,6 +1678,8 @@ const start = async () => {
                         state: { type: 'string', nullable: true },
                         latitude: { type: 'number', nullable: true },
                         longitude: { type: 'number', nullable: true },
+                        venueType: { type: 'string', enum: ['CONDO', 'RENTED', 'OUTDOOR', 'HOME'] },
+                        venuePermissionConfirmed: { type: 'boolean' },
                         coverImageUrl: { type: 'string', nullable: true },
                         eventType: { type: 'string', nullable: true },
                         cuisineTypes: { type: 'array', items: { type: 'string' } },

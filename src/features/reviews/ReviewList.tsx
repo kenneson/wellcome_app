@@ -34,7 +34,7 @@ export function ReviewList({ reviews, onDelete, currentUserId }: ReviewListProps
             <View style={styles.header}>
                 <View style={styles.userInfo}>
                     <Image
-                        source={{ uri: item.user?.avatarUrl || 'https://via.placeholder.com/40' }}
+                        source={item.user?.avatarUrl ? { uri: item.user.avatarUrl } : require('../../../assets/images/icon.png')}
                         style={styles.avatar}
                     />
                     <View style={styles.userText}>

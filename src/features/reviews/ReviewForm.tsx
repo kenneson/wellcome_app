@@ -42,6 +42,7 @@ export function ReviewForm({ onSubmit, loading }: ReviewFormProps) {
                 ))}
             </View>
             <TextInput
+                maxLength={1000}
                 style={styles.input}
                 placeholder="Escreva um comentário (opcional)"
                 placeholderTextColor={Palette.subtle}

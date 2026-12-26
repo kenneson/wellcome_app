@@ -1,4 +1,6 @@
 import { AppIcon } from '@/components/ui/icon';
+import { useSessionUserId } from '@/hooks/useMyProfile';
+import { openLogin } from '@/shared/lib/navigation';
 import { BorderRadius, Elevation, Palette, Spacing } from '@/shared/constants/theme';
 import * as Haptics from 'expo-haptics';
 import { Tabs, useRouter } from 'expo-router';
@@ -40,6 +42,7 @@ function TabIcon({ name, focused, color }: { name: string; focused: boolean; col
 }
 
 function CreateTabButton() {
+  const userId = useSessionUserId();
   const router = useRouter();
   return (
     <View style={styles.createSlot}>
@@ -47,7 +50,8 @@ function CreateTabButton() {
         style={styles.createButton}
         onPress={() => {
           tapFeedback();
-          router.push('/events/create');
+          if (userId) router.push('/events/create');
+          else openLogin('/events/create');
         }}
         activeOpacity={0.85}
         accessibilityRole="button"

@@ -103,11 +103,11 @@ export class RegistrationService {
         return this.rejectRegistration(registrationId, reason);
     }
 
-    async validateTicket(bookingId: string, hostId: string) {
+    async validateTicket(bookingId: string, eventId: string) {
         const response = await fetch(`${API_URL}/bookings/validate-ticket`, {
             method: 'POST',
             headers: await this.getAuthHeaders(),
-            body: JSON.stringify({ bookingId, hostId })
+            body: JSON.stringify({ bookingId, eventId })
         });
 
         return response.json();

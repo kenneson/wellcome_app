@@ -2,7 +2,11 @@ import { EventReviewRepository } from '../../domain/repositories/EventReviewRepo
 import { EventRepository } from '../../domain/repositories/EventRepository';
 import { EventReview } from '../../domain/entities/EventReview';
 import { SendNotificationUseCase } from './SendNotificationUseCase';
+import { guestCanSeeExactLocation } from '../../domain/services/EventLocationPolicy';
 import { NotificationType } from '../../domain/value-objects/NotificationType';
+
+/** Message is shown to the user as is. */
+export class ReviewNotAllowedError extends Error {}
 
 export class CreateReviewUseCase {
     constructor(
@@ -16,6 +20,19 @@ export class CreateReviewUseCase {
             throw new Error('Rating must be between 1 and 5');
         }
 
+        const event = await this.eventRepository.findById(data.eventId);
+        if (!event) throw new ReviewNotAllowedError('Evento não encontrado.');
+        if (event.hostId === data.userId) throw new ReviewNotAllowedError('Você não pode avaliar o próprio evento.');
+        const attended = (event.bookings ?? []).some((booking) => booking.userId === data.userId
+            && guestCanSeeExactLocation(event, booking));
+        if (!attended || event.cancelledAt) throw new ReviewNotAllowedError('Só quem participou do evento pode avaliar.');
+        if (new Date(event.endTime ?? event.eventDate) > new Date()) {
+            throw new ReviewNotAllowedError('Você poderá avaliar depois que o evento terminar.');
+        }
+        if (event.reviews?.some((review) => review.userId === data.userId)) {
+            throw new ReviewNotAllowedError('Você já avaliou este evento.');
+        }
+
         const review = await this.reviewRepository.create({
             eventId: data.eventId,
             userId: data.userId,
@@ -24,8 +41,7 @@ export class CreateReviewUseCase {
         });
 
         // Notify Host
-        const event = await this.eventRepository.findById(data.eventId);
-        if (event && event.host) {
+        if (event.host) {
             const reviewerName = review.user?.fullName || 'Um usuário';
             await this.sendNotificationUseCase.execute(
                 event.host.id,

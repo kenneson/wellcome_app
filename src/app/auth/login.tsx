@@ -1,10 +1,12 @@
 import { authService } from '@/services/api/AuthService';
+import { AppleSignInButton } from '@/features/auth/AppleSignInButton';
+import { signInWithGoogle } from '@/features/auth/signInWithGoogle';
 import { supabase } from '@/shared/lib/supabase';
 import { AppIcon as Ionicons } from '@/components/ui/icon';
 import { GoogleLogo } from '@/components/ui/GoogleLogo';
 import { Image } from 'expo-image';
 import * as Linking from 'expo-linking';
-import { Link } from 'expo-router';
+import { Link, useRouter } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import React, { useState } from 'react';
 import {
@@ -18,12 +20,14 @@ import {
 import { KeyboardAwareScrollView } from '@/components/ui/KeyboardAwareScrollView';
 import { BrandHeader, BrandSheet } from '@/components/ui/wellcome';
 import { BorderRadius, Palette, Spacing } from '@/shared/constants/theme';
+import { resetToHome } from '@/shared/lib/navigation';
 import { friendlyErrorMessage } from '@/shared/lib/errorMessages';
 import { FieldErrors, loginSchema, validateForm } from '@/shared/lib/validation';
 
 WebBrowser.maybeCompleteAuthSession();
 
 export default function LoginScreen() {
+    const router = useRouter();
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [loading, setLoading] = useState(false);
@@ -56,39 +60,9 @@ export default function LoginScreen() {
         setLoading(false);
     }
 
-    async function signInWithGoogle() {
+    async function handleGoogleSignIn() {
         try {
-            const redirectUri = Linking.createURL('/auth/callback');
-
-            const { data, error } = await supabase.auth.signInWithOAuth({
-                provider: 'google',
-                options: {
-                    redirectTo: redirectUri,
-                    skipBrowserRedirect: true,
-                },
-            });
-
-            if (error) {
-                throw error;
-            }
-
-            if (data?.url) {
-                const result = await WebBrowser.openAuthSessionAsync(data.url, redirectUri);
-
-                if (result.type === 'success' && result.url) {
-                    const params = new URLSearchParams(result.url.split('#')[1]);
-                    const accessToken = params.get('access_token');
-                    const refreshToken = params.get('refresh_token');
-
-                    if (accessToken && refreshToken) {
-                        const { error } = await supabase.auth.setSession({
-                            access_token: accessToken,
-                            refresh_token: refreshToken,
-                        });
-                        if (error) throw error;
-                    }
-                }
-            }
+            await signInWithGoogle(Linking.createURL('/auth/callback'));
         } catch (error) {
             Alert.alert('Não foi possível entrar com o Google', friendlyErrorMessage(error));
         }
@@ -121,7 +95,7 @@ export default function LoginScreen() {
                     <View style={styles.content}>
                         <View style={styles.formContainer}>
                             <Text style={styles.formTitle}>Entrar</Text>
-                            <Text style={styles.formSubtitle}>Use seu e-mail e senha ou continue com o Google.</Text>
+                            <Text style={styles.formSubtitle}>Use seu e-mail e senha ou uma das opções abaixo.</Text>
 
                             <View style={styles.inputGroup}>
                                 <Text style={styles.label}>E-mail</Text>
@@ -174,6 +148,14 @@ export default function LoginScreen() {
                             </View>
 
                             <TouchableOpacity
+                                style={styles.forgotButton}
+                                onPress={() => router.push('/auth/forgot-password')}
+                                accessibilityRole="button"
+                            >
+                                <Text style={styles.signupText}>Esqueci minha senha</Text>
+                            </TouchableOpacity>
+
+                            <TouchableOpacity
                                 style={[styles.loginButton, loading && styles.buttonDisabled]}
                                 onPress={signInWithEmail}
                                 disabled={loading}
@@ -181,7 +163,7 @@ export default function LoginScreen() {
                                 accessibilityState={{ disabled: loading, busy: loading }}
                             >
                                 <Text style={styles.loginButtonText}>
-                                    {loading ? 'Carregando...' : 'Login'}
+                                    {loading ? 'Entrando...' : 'Entrar'}
                                 </Text>
                             </TouchableOpacity>
 
@@ -191,11 +173,21 @@ export default function LoginScreen() {
                                 <View style={styles.dividerLine} />
                             </View>
 
-                            <TouchableOpacity style={styles.socialButton} onPress={signInWithGoogle} accessibilityRole="button">
+                            <AppleSignInButton disabled={loading} />
+
+                            <TouchableOpacity style={styles.socialButton} onPress={handleGoogleSignIn} accessibilityRole="button">
                                 <GoogleLogo size={20} />
                                 <Text style={styles.socialButtonText}>Continuar com Google</Text>
                             </TouchableOpacity>
                         </View>
+
+                        <TouchableOpacity
+                            style={styles.browseButton}
+                            onPress={() => resetToHome()}
+                            accessibilityRole="button"
+                        >
+                            <Text style={styles.signupText}>Ver eventos sem entrar</Text>
+                        </TouchableOpacity>
 
                         <View style={styles.footer}>
                             <Text style={styles.footerText}>Não tem uma conta? </Text>
@@ -213,6 +205,18 @@ export default function LoginScreen() {
 }
 
 const styles = StyleSheet.create({
+    forgotButton: {
+        minHeight: 44,
+        alignSelf: 'flex-end',
+        justifyContent: 'center',
+        marginTop: -Spacing.sm,
+    },
+    browseButton: {
+        minHeight: 48,
+        alignItems: 'center',
+        justifyContent: 'center',
+        marginTop: Spacing.lg,
+    },
     screen: {
         flex: 1,
         backgroundColor: Palette.paper,

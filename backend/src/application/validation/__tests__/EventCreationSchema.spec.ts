@@ -1,4 +1,4 @@
-import { createEventInputSchema, normalizeEventDraftPayload } from '../EventCreationSchema';
+import { createEventInputSchema, normalizeEventDraftPayload, venueForStorage } from '../EventCreationSchema';
 
 function validPayload() {
     const start = new Date(Date.now() + 48 * 60 * 60 * 1000);
@@ -58,6 +58,24 @@ describe('createEventInputSchema', () => {
         }
     });
 
+    it('requires permission for shared, rented and open places, but not for older apps or homes', () => {
+        const parse = (extra: object) => createEventInputSchema.safeParse({ ...validPayload(), ...extra });
+        for (const venueType of ['CONDO', 'RENTED', 'OUTDOOR']) {
+            const refused = parse({ venueType });
+            expect(refused.success).toBe(false);
+            if (!refused.success) expect(refused.error.issues[0].path).toEqual(['venuePermissionConfirmed']);
+            expect(parse({ venueType, venuePermissionConfirmed: true }).success).toBe(true);
+        }
+        expect(parse({ venueType: 'HOME' }).success).toBe(true);
+        expect(parse({}).success).toBe(true);
+        expect(parse({ venueType: 'CASTLE' }).success).toBe(false);
+    });
+
+    it('stores when the permission was given, and nothing for homes', () => {
+        expect(venueForStorage({ venueType: 'CONDO', venuePermissionConfirmed: true }).venuePermissionConfirmedAt).toBeInstanceOf(Date);
+        expect(venueForStorage({ venueType: 'HOME', venuePermissionConfirmed: true }).venuePermissionConfirmedAt).toBeNull();
+    });
+
     it('normalizes the mobile draft into the publication contract', () => {
         const payload = validPayload();
         const draft = {
@@ -72,6 +90,8 @@ describe('createEventInputSchema', () => {
                 state: payload.state,
                 latitude: payload.latitude,
                 longitude: payload.longitude,
+                venueType: 'OUTDOOR',
+                venuePermissionConfirmed: true,
                 facilities: [],
                 rules: [],
             },
@@ -92,6 +112,8 @@ describe('createEventInputSchema', () => {
         expect(createEventInputSchema.parse(normalized)).toEqual(expect.objectContaining({
             price: 80,
             isServedInSequence: true,
+            venueType: 'OUTDOOR',
+            venuePermissionConfirmed: true,
         }));
     });
 });

@@ -1,6 +1,6 @@
 import React from 'react';
-import { TouchableOpacity, Text, StyleSheet, ViewStyle } from 'react-native';
-import RCheckbox from '@/shared/ui/organisms/check-box'; // Default export
+import { TouchableOpacity, Text, StyleSheet, View, ViewStyle } from 'react-native';
+import { AppIcon } from '@/components/ui/icon';
 import { Palette } from '@/shared/constants/theme';
 
 interface CheckboxProps {
@@ -20,12 +20,9 @@ export function Checkbox({ label, checked, onChange, style }: CheckboxProps) {
             accessibilityLabel={label}
             accessibilityState={{ checked }}
         >
-            <RCheckbox
-                checked={checked}
-                checkmarkColor={Palette.orange}
-                size={24} // Slightly larger for better visibility of stroke
-                showBorder={true} // Ensure box is visible
-            />
+            <View style={[styles.box, checked && styles.boxChecked]}>
+                {checked && <AppIcon name="checkmark" size={18} color="#FFFFFF" />}
+            </View>
             <Text style={styles.label}>{label}</Text>
         </TouchableOpacity>
     );
@@ -37,11 +34,25 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         minHeight: 44,
     },
+    box: {
+        width: 24,
+        height: 24,
+        borderWidth: 1.5,
+        borderColor: Palette.subtle,
+        borderRadius: 7,
+        backgroundColor: Palette.surface,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    boxChecked: {
+        borderColor: Palette.orange,
+        backgroundColor: Palette.orange,
+    },
     label: {
         fontSize: 14,
         lineHeight: 21,
         color: Palette.ink,
         flex: 1,
-        marginLeft: 10, // Add spacing since Checkbox component is self-contained
+        marginLeft: 10,
     },
 });

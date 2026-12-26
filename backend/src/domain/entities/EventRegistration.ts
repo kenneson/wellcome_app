@@ -18,6 +18,7 @@ export interface EventRegistration {
     // Decision data
     attendedBefore: boolean;
     noShowCount: number;
+    checkedInAt?: Date | null;
 
     // Relationships
     event?: import('./Event').Event;

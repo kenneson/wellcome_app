@@ -22,6 +22,8 @@ function validEvent(): EventCreationState {
             latitude: -25.4284,
             longitude: -49.2733,
             confirmed: true,
+            venueType: 'CONDO',
+            venuePermissionConfirmed: true,
             facilities: [],
             rules: [],
         },
@@ -73,6 +75,20 @@ describe('event creation validation', () => {
         expect(errors.eventDate).toBeDefined();
         expect(errors.reservationDeadline).toBeDefined();
         expect(firstInvalidStep(errors)).toBe(3);
+    });
+
+    it('asks for the kind of place and for permission to use it, except at home', () => {
+        const event = validEvent();
+        event.location.venueType = null;
+        expect(validateEventStep(event, 2)).toEqual({ venueType: expect.any(String) });
+        expect(firstInvalidStep(validateEventStep(event, 2))).toBe(2);
+
+        event.location.venueType = 'OUTDOOR';
+        event.location.venuePermissionConfirmed = false;
+        expect(validateEventStep(event, 2)).toEqual({ venuePermissionConfirmed: expect.any(String) });
+
+        event.location.venueType = 'HOME';
+        expect(validateEventStep(event, 2)).toEqual({});
     });
 
     it('routes menu errors back to the second step', () => {

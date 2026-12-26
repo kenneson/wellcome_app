@@ -28,6 +28,8 @@ export function releasableHostFunds(now: Date) {
     };
 }
 
+const STALE_CREATION_MS = 2 * 60_000;
+
 export class PrismaPaymentRepository implements PaymentRepository {
     async listRefundCandidates(): Promise<Payment[]> {
         const rows = await prisma.payment.findMany({
@@ -139,6 +141,8 @@ export class PrismaPaymentRepository implements PaymentRepository {
                 OR: [
                     { providerStatus: null },
                     { providerStatus: { in: ['NEW', 'FAILED', 'EXPIRED', 'DELETED'] } },
+                    // The server stopped halfway through a creation; nobody is working on it anymore.
+                    { providerStatus: 'CREATING', updatedAt: { lt: new Date(Date.now() - STALE_CREATION_MS) } },
                 ],
             },
             data: {

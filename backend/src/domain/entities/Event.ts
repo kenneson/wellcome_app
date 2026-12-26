@@ -1,5 +1,6 @@
 import { EventDish } from './EventDish';
 import { EventReview } from './EventReview';
+import { VenueType } from '../services/VenuePolicy';
 
 export interface Event {
     id: string;
@@ -15,6 +16,8 @@ export interface Event {
     state?: string | null;
     latitude: number | null;
     longitude: number | null;
+    venueType?: VenueType | null;
+    venuePermissionConfirmedAt?: Date | null;
     distanceKm?: number;
     coverImageUrl: string | null;
     imageGallery: string[];

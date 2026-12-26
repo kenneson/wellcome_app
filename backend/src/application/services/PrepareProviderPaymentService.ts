@@ -81,6 +81,7 @@ export class PrepareProviderPaymentService {
             }
         }
 
+        const isRetry = payment !== null;
         if (!payment) {
             payment = await this.paymentRepository.create({
                 bookingId: input.bookingId,
@@ -106,7 +107,9 @@ export class PrepareProviderPaymentService {
         }
 
         try {
-            const providerPayment = await this.paymentGateway.createPayment({
+            // An earlier attempt may have created the charge without us hearing back: never charge twice.
+            const providerPayment = (isRetry ? await this.findOpenCharge(input.bookingId, price) : null)
+                ?? await this.paymentGateway.createPayment({
                 customerId: synchronizedProfile.asaasCustomerId,
                 value: price,
                 dueDate: this.todayInSaoPaulo(),
@@ -136,6 +139,13 @@ export class PrepareProviderPaymentService {
         ) {
             throw new Error('Payment cannot be reopened');
         }
+    }
+
+    private async findOpenCharge(bookingId: string, price: number): Promise<ProviderPayment | null> {
+        const charges = await this.paymentGateway.listPaymentsByExternalReference(bookingId);
+        return charges.find((charge) => this.isPaid(charge.status))
+            ?? charges.find((charge) => charge.status === 'PENDING' && this.sameMoney(charge.value, price))
+            ?? null;
     }
 
     private async cancelLegacyCheckout(payment: Payment): Promise<void> {

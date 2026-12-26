@@ -145,7 +145,11 @@ export class PrismaEventRegistrationRepository implements EventRegistrationRepos
         }));
     }
 
-    async createWithCapacityGuard(data: CreateRegistrationDTO, now = new Date()): Promise<EventRegistration> {
+    async createWithCapacityGuard(
+        data: CreateRegistrationDTO,
+        now = new Date(),
+        reopenBookingId?: string
+    ): Promise<EventRegistration> {
         const booking = await prisma.$transaction(async (tx) => {
             await tx.$queryRaw`
                 select *
@@ -188,6 +192,47 @@ export class PrismaEventRegistrationRepository implements EventRegistrationRepos
                 && status === RegistrationStatus.PENDING
                 ? calculateRegistrationPaymentDueAt({ eventDate: event.eventDate } as any, now)
                 : null;
+
+            if (reopenBookingId) {
+                // Same booking and payment row, so a late payment of the old charge still finds its owner.
+                const reopened = await tx.booking.updateMany({
+                    where: {
+                        id: reopenBookingId,
+                        eventId: data.eventId,
+                        userId: data.userId,
+                        status: { in: [RegistrationStatus.EXPIRED, RegistrationStatus.CANCELLED] },
+                        payment: { status: { in: ['PENDING', 'EXPIRED'] } },
+                    },
+                    data: {
+                        status,
+                        paymentDueAt,
+                        capacityHeldAt: null,
+                        rejectionReason: null,
+                        reviewedAt: null,
+                        reviewedBy: null,
+                        cancellationSource: null,
+                        cancellationPenaltyRate: null,
+                    },
+                });
+                if (reopened.count === 0) throw new Error('Registration cannot be reopened');
+                await tx.payment.updateMany({
+                    where: { bookingId: reopenBookingId, status: 'EXPIRED' },
+                    data: { status: 'PENDING' },
+                });
+                await tx.registrationAnswer.deleteMany({ where: { registrationId: reopenBookingId } });
+                return tx.booking.update({
+                    where: { id: reopenBookingId },
+                    data: {
+                        answers: {
+                            create: (data.answers ?? []).map((answer) => ({
+                                questionId: answer.questionId,
+                                answer: answer.answer.trim(),
+                            })),
+                        },
+                    },
+                    include: { answers: true },
+                });
+            }
 
             return tx.booking.create({
                 data: {
@@ -387,6 +432,14 @@ export class PrismaEventRegistrationRepository implements EventRegistrationRepos
         return this.mapToDomain(booking);
     }
 
+    async checkIn(id: string, hostId: string, now = new Date()): Promise<boolean> {
+        const updated = await prisma.booking.updateMany({
+            where: { id, status: RegistrationStatus.APPROVED, checkedInAt: null, event: { hostId } },
+            data: { checkedInAt: now, checkedInBy: hostId },
+        });
+        return updated.count === 1;
+    }
+
     private mapToDomain(prismaBooking: any): EventRegistration {
         return {
             id: prismaBooking.id,
@@ -400,6 +453,7 @@ export class PrismaEventRegistrationRepository implements EventRegistrationRepos
             capacityHeldAt: prismaBooking.capacityHeldAt ?? undefined,
             attendedBefore: prismaBooking.attendedBefore,
             noShowCount: prismaBooking.noShowCount,
+            checkedInAt: prismaBooking.checkedInAt ?? null,
             user: prismaBooking.guest ? {
                 id: prismaBooking.guest.id,
                 fullName: prismaBooking.guest.fullName,
@@ -421,6 +475,8 @@ export class PrismaEventRegistrationRepository implements EventRegistrationRepos
                 hostId: prismaBooking.event.hostId,
                 title: prismaBooking.event.title,
                 eventDate: prismaBooking.event.eventDate,
+                endTime: prismaBooking.event.endTime,
+                cancelledAt: prismaBooking.event.cancelledAt,
                 location: prismaBooking.event.location,
                 updatedAt: prismaBooking.event.updatedAt,
                 price: prismaBooking.event.price

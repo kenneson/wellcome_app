@@ -115,7 +115,7 @@ export default function EventCreateEssentials() {
                         <TextInput
                             ref={titleRef}
                             style={styles.input}
-                            placeholder="Ex: Jantar árabe na casa da Ju"
+                            placeholder="Ex: Jantar árabe no salão do prédio"
                             placeholderTextColor={Palette.subtle}
                             value={creation.data.details.title}
                             maxLength={80}

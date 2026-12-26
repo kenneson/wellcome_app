@@ -75,6 +75,20 @@
             <div class="font-mono text-slate-600">Alvo ID: {{ report.targetId }}</div>
           </div>
 
+          <div v-if="report.author" class="flex items-center justify-between gap-3 bg-slate-800/40 rounded-lg p-3 mb-4">
+            <p class="text-sm text-slate-300">
+              {{ report.author.fullName || 'Conta sem nome' }}
+              <span v-if="report.author.suspendedAt" class="text-red-400 font-medium">está suspensa</span>
+            </p>
+            <button
+              @click="toggleSuspension(report)"
+              :disabled="processingId === report.id"
+              class="text-sm font-medium px-4 py-2 rounded-xl border border-slate-600 text-slate-200 hover:bg-slate-700 disabled:opacity-50"
+            >
+              {{ report.author.suspendedAt ? 'Reativar conta' : 'Suspender conta' }}
+            </button>
+          </div>
+
           <div v-if="report.status === 'PENDING'" class="flex gap-3">
             <button
               @click="resolve(report.id, 'RESOLVED')"
@@ -83,6 +97,14 @@
             >
               <span v-if="processingId === report.id">Processando...</span>
               <span v-else>Resolver</span>
+            </button>
+            <button
+              v-if="removalLabel(report)"
+              @click="removeContent(report)"
+              :disabled="processingId === report.id"
+              class="flex-1 bg-red-500/20 hover:bg-red-500/30 border border-red-500/30 disabled:opacity-50 text-red-300 text-sm font-medium px-4 py-2.5 rounded-xl transition-all"
+            >
+              {{ removalLabel(report) }}
             </button>
             <button
               @click="resolve(report.id, 'DISMISSED')"
@@ -138,6 +160,7 @@ const targetLabel = (type) => ({
   EVENT: 'Evento',
   USER: 'Usuário',
   REVIEW: 'Avaliação',
+  MESSAGE: 'Mensagem',
 }[type] || type);
 
 const reasonLabel = (reason) => ({
@@ -162,6 +185,55 @@ const fetchReports = async () => {
   } finally {
     loading.value = false;
   }
+};
+
+// Reads the server's message so the administrator knows why an action was refused.
+const send = async (path, options) => {
+  const response = await adminFetch(path, options);
+  if (response.ok) return;
+  const payload = await response.json().catch(() => ({}));
+  throw new Error(payload.message || 'Não foi possível concluir a ação.');
+};
+
+const runAction = async (report, action) => {
+  processingId.value = report.id;
+  try {
+    await action();
+    await fetchReports();
+  } catch (err) {
+    alert(err instanceof Error ? err.message : 'Não foi possível concluir a ação.');
+  } finally {
+    processingId.value = null;
+  }
+};
+
+const removalLabel = (report) => {
+  if (report.targetType === 'EVENT' && report.author) return 'Cancelar evento';
+  if (report.targetType === 'REVIEW' && report.author) return 'Remover avaliação';
+  return '';
+};
+
+const removeContent = async (report) => {
+  if (report.targetType === 'REVIEW') {
+    if (!confirm('Remover esta avaliação? Não dá para desfazer.')) return;
+    await runAction(report, () => send(`/admin/reviews/${report.targetId}`, { method: 'DELETE' }));
+    return;
+  }
+  const reason = prompt('O evento será cancelado e os convidados receberão o dinheiro de volta. A multa de cancelamento do anfitrião também se aplica. Não dá para desfazer.\n\nMotivo:');
+  if (!reason) return;
+  await runAction(report, () => send(`/admin/events/${report.targetId}/remove`, { method: 'POST', body: JSON.stringify({ reason }) }));
+};
+
+const toggleSuspension = async (report) => {
+  const { id, suspendedAt } = report.author;
+  if (suspendedAt) {
+    if (!confirm('Reativar esta conta?')) return;
+    await runAction(report, () => send(`/admin/users/${id}/reactivate`, { method: 'POST', body: '{}' }));
+    return;
+  }
+  const reason = prompt('A pessoa não poderá usar o app, e os eventos dela saem da busca. Os eventos já marcados continuam até serem cancelados.\n\nMotivo:');
+  if (!reason) return;
+  await runAction(report, () => send(`/admin/users/${id}/suspend`, { method: 'POST', body: JSON.stringify({ reason }) }));
 };
 
 const resolve = async (id, status) => {

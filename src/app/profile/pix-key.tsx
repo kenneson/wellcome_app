@@ -17,6 +17,7 @@ import {
     View,
 } from 'react-native';
 import { friendlyErrorMessage } from '@/shared/lib/errorMessages';
+import { confirmIdentity } from '@/shared/lib/confirmIdentity';
 import { validatePixKey } from '@/shared/lib/validation';
 import { resetToLogin } from '@/shared/lib/navigation';
 
@@ -35,6 +36,7 @@ export default function PixKeyScreen() {
     const [saving, setSaving] = useState(false);
     const [userId, setUserId] = useState<string | null>(null);
     const [pixKey, setPixKey] = useState('');
+    const [savedKey, setSavedKey] = useState('');
     const [pixKeyType, setPixKeyType] = useState('CPF');
     const returnPath = getEventCreationReturnPath(params.returnTo, params.draftId);
 
@@ -47,7 +49,10 @@ export default function PixKeyScreen() {
             if (!session) { resetToLogin(); return; }
             setUserId(session.user.id);
             const profile = await userService.getProfile(session.user.id);
-            if (profile.pixKey) setPixKey(profile.pixKey);
+            if (profile.pixKey) {
+                setPixKey(profile.pixKey);
+                setSavedKey(profile.pixKey);
+            }
             if (profile.pixKeyType) setPixKeyType(profile.pixKeyType);
         } catch (e) {
             console.error('Error loading pix key:', e);
@@ -71,11 +76,14 @@ export default function PixKeyScreen() {
         }
         setSaving(true);
         try {
+            if (!await confirmIdentity('Confirme que é você para salvar a chave Pix')) return;
             await userService.updateProfile(userId, {
                 pix_key: pixKey.trim(),
                 pix_key_type: pixKeyType,
             });
-            Alert.alert('Sucesso!', 'Chave PIX salva com sucesso.', [
+            Alert.alert('Sucesso!', savedKey
+                ? 'Chave Pix salva. Se ela mudou, os saques ficam pausados por 24 horas, por segurança.'
+                : 'Chave Pix salva com sucesso.', [
                 { text: 'OK', onPress: finish }
             ]);
         } catch (e: any) {
@@ -120,6 +128,7 @@ export default function PixKeyScreen() {
                         <Ionicons name="information-circle-outline" size={20} color={Palette.blue} />
                         <Text style={styles.infoText}>
                             Sua chave PIX será usada para receber os pagamentos das reservas confirmadas.
+                            {savedKey ? ' Depois de trocar a chave, os saques ficam pausados por 24 horas, por segurança.' : ''}
                         </Text>
                     </View>
 

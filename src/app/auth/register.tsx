@@ -1,4 +1,6 @@
 import { authService } from '@/services/api/AuthService';
+import { AppleSignInButton } from '@/features/auth/AppleSignInButton';
+import { signInWithGoogle } from '@/features/auth/signInWithGoogle';
 import { supabase } from '@/shared/lib/supabase';
 import { AppIcon as Ionicons } from '@/components/ui/icon';
 import { GoogleLogo } from '@/components/ui/GoogleLogo';
@@ -83,7 +85,7 @@ export default function RegisterScreen() {
         setLoading(false);
     }
 
-    async function signInWithGoogle() {
+    async function handleGoogleSignIn() {
         if (!acceptedTerms) {
             Alert.alert('Aceite necessário', 'Leia e aceite os Termos de Uso e a Política de Privacidade para continuar.');
             return;
@@ -96,40 +98,14 @@ export default function RegisterScreen() {
                 path: 'auth/callback',
             });
 
-            const { data, error } = await supabase.auth.signInWithOAuth({
-                provider: 'google',
-                options: {
-                    redirectTo: redirectUri,
-                    skipBrowserRedirect: true,
-                },
-            });
-
-            if (error) throw error;
-
-            if (data?.url) {
-                const result = await WebBrowser.openAuthSessionAsync(data.url, redirectUri);
-
-                if (result.type === 'success' && result.url) {
-                    const params = new URLSearchParams(result.url.split('#')[1]);
-                    const accessToken = params.get('access_token');
-                    const refreshToken = params.get('refresh_token');
-
-                    if (accessToken && refreshToken) {
-                        const { error } = await supabase.auth.setSession({
-                            access_token: accessToken,
-                            refresh_token: refreshToken,
-                        });
-                        if (error) throw error;
-
-                        const { error: metadataError } = await supabase.auth.updateUser({
-                            data: {
-                                terms_accepted_at: new Date().toISOString(),
-                                terms_version: LEGAL_TERMS_VERSION,
-                            },
-                        });
-                        if (metadataError) throw metadataError;
-                    }
-                }
+            if (await signInWithGoogle(redirectUri)) {
+                const { error } = await supabase.auth.updateUser({
+                    data: {
+                        terms_accepted_at: new Date().toISOString(),
+                        terms_version: LEGAL_TERMS_VERSION,
+                    },
+                });
+                if (error) throw error;
             }
         } catch (error) {
             Alert.alert('Não foi possível entrar com o Google', friendlyErrorMessage(error));
@@ -281,7 +257,7 @@ export default function RegisterScreen() {
                                     style={styles.checkboxTouchTarget}
                                     onPress={() => setAcceptedTerms((current) => !current)}
                                     accessibilityRole="checkbox"
-                                    accessibilityLabel="Aceito os Termos de Uso e a Política de Privacidade"
+                                    accessibilityLabel="Tenho 18 anos ou mais e aceito os Termos de Uso e a Política de Privacidade"
                                     accessibilityState={{ checked: acceptedTerms }}
                                 >
                                     <View style={[styles.checkbox, acceptedTerms && styles.checkboxChecked]}>
@@ -289,7 +265,7 @@ export default function RegisterScreen() {
                                     </View>
                                 </TouchableOpacity>
                                 <View style={styles.termsCopy}>
-                                    <Text style={styles.termsText}>Li e aceito os documentos obrigatórios:</Text>
+                                    <Text style={styles.termsText}>Tenho 18 anos ou mais, li e aceito:</Text>
                                     <View style={styles.termsLinks}>
                                         <TouchableOpacity
                                             style={styles.termsLinkTouchTarget}
@@ -328,9 +304,11 @@ export default function RegisterScreen() {
                                 <View style={styles.dividerLine} />
                             </View>
 
+                            <AppleSignInButton disabled={loading || !acceptedTerms} />
+
                             <TouchableOpacity
                                 style={[styles.socialButton, (!acceptedTerms || loading) && styles.buttonDisabled]}
-                                onPress={signInWithGoogle}
+                                onPress={handleGoogleSignIn}
                                 disabled={loading || !acceptedTerms}
                                 accessibilityRole="button"
                                 accessibilityState={{ disabled: loading || !acceptedTerms }}
