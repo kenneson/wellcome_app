@@ -1,8 +1,9 @@
 
-import { AppState, Platform } from 'react-native';
+import { AppState } from 'react-native';
 import 'react-native-url-polyfill/auto';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import './webCryptoPolyfill';
 import { createClient } from '@supabase/supabase-js';
+import { sessionStorage } from './secureSessionStorage';
 
 // Better to use environment variables, but for now we'll use placeholders
 
@@ -13,30 +14,10 @@ if (!supabaseUrl || !supabaseAnonKey) {
     console.warn('⚠️ As credenciais do Supabase estão ausentes. Por favor, verifique seu arquivo .env ou as variáveis de ambiente.');
 }
 
-const ExpoStorage = {
-    getItem: (key: string) => {
-        if (Platform.OS === 'web' && typeof window === 'undefined') {
-            return Promise.resolve(null);
-        }
-        return AsyncStorage.getItem(key);
-    },
-    setItem: (key: string, value: string) => {
-        if (Platform.OS === 'web' && typeof window === 'undefined') {
-            return Promise.resolve();
-        }
-        return AsyncStorage.setItem(key, value);
-    },
-    removeItem: (key: string) => {
-        if (Platform.OS === 'web' && typeof window === 'undefined') {
-            return Promise.resolve();
-        }
-        return AsyncStorage.removeItem(key);
-    },
-};
-
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
     auth: {
-        storage: ExpoStorage,
+        storage: sessionStorage,
+        flowType: 'pkce',
         autoRefreshToken: true,
         persistSession: true,
         detectSessionInUrl: false,

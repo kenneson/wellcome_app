@@ -1,4 +1,5 @@
 import { authService } from '@/services/api/AuthService';
+import { signInWithGoogle } from '@/features/auth/signInWithGoogle';
 import { supabase } from '@/shared/lib/supabase';
 import { AppIcon as Ionicons } from '@/components/ui/icon';
 import { GoogleLogo } from '@/components/ui/GoogleLogo';
@@ -56,39 +57,9 @@ export default function LoginScreen() {
         setLoading(false);
     }
 
-    async function signInWithGoogle() {
+    async function handleGoogleSignIn() {
         try {
-            const redirectUri = Linking.createURL('/auth/callback');
-
-            const { data, error } = await supabase.auth.signInWithOAuth({
-                provider: 'google',
-                options: {
-                    redirectTo: redirectUri,
-                    skipBrowserRedirect: true,
-                },
-            });
-
-            if (error) {
-                throw error;
-            }
-
-            if (data?.url) {
-                const result = await WebBrowser.openAuthSessionAsync(data.url, redirectUri);
-
-                if (result.type === 'success' && result.url) {
-                    const params = new URLSearchParams(result.url.split('#')[1]);
-                    const accessToken = params.get('access_token');
-                    const refreshToken = params.get('refresh_token');
-
-                    if (accessToken && refreshToken) {
-                        const { error } = await supabase.auth.setSession({
-                            access_token: accessToken,
-                            refresh_token: refreshToken,
-                        });
-                        if (error) throw error;
-                    }
-                }
-            }
+            await signInWithGoogle(Linking.createURL('/auth/callback'));
         } catch (error) {
             Alert.alert('Não foi possível entrar com o Google', friendlyErrorMessage(error));
         }
@@ -191,7 +162,7 @@ export default function LoginScreen() {
                                 <View style={styles.dividerLine} />
                             </View>
 
-                            <TouchableOpacity style={styles.socialButton} onPress={signInWithGoogle} accessibilityRole="button">
+                            <TouchableOpacity style={styles.socialButton} onPress={handleGoogleSignIn} accessibilityRole="button">
                                 <GoogleLogo size={20} />
                                 <Text style={styles.socialButtonText}>Continuar com Google</Text>
                             </TouchableOpacity>

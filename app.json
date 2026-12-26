@@ -83,7 +83,14 @@
           "defaultChannel": "default"
         }
       ],
-      "expo-web-browser"
+      "expo-web-browser",
+      "expo-secure-store",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Usamos o Face ID para confirmar que é você antes de trocar a chave Pix ou pedir um saque."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

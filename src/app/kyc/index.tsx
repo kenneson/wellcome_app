@@ -20,6 +20,7 @@ import {
     View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Checkbox } from '@/components/ui/Checkbox';
 import { BrandSheet, BrandStackHeader } from '@/components/ui/wellcome';
 import { BorderRadius, Elevation, Palette, Spacing } from '@/shared/constants/theme';
 import { goHome } from '@/shared/lib/navigation';
@@ -35,7 +36,6 @@ const STEPS = [
 
 type KycResult = {
     status: 'APPROVED' | 'PENDING' | 'REJECTED';
-    similarityScore?: number;
     reason?: string;
     canRetry?: boolean;
 };
@@ -48,6 +48,7 @@ export default function KycVerificationScreen() {
     const insets = useSafeAreaInsets();
     const [step, setStep] = useState(0);
     const [loading, setLoading] = useState(false);
+    const [consent, setConsent] = useState(false);
     const [fadeAnim] = useState(new Animated.Value(1));
     const [documentImage, setDocumentImage] = useState<string | null>(null);
     const [selfieImage, setSelfieImage] = useState<string | null>(null);
@@ -191,6 +192,7 @@ export default function KycVerificationScreen() {
                 body: JSON.stringify({
                     documentPath,
                     selfiePath,
+                    biometricConsent: consent,
                 }),
             });
 
@@ -203,7 +205,7 @@ export default function KycVerificationScreen() {
             }
 
             if (!response.ok) {
-                throw new Error(result.error || result.message || 'Nao foi possivel concluir a verificacao');
+                throw new Error(result.error || result.message || 'Não foi possível concluir a verificação');
             }
 
             setKycResult(result);
@@ -286,10 +288,17 @@ export default function KycVerificationScreen() {
                 <View style={styles.infoCard}>
                     <Ionicons name="lock-closed-outline" size={24} color={Palette.orangeDeep} />
                     <View style={styles.infoCardText}>
-                        <Text style={styles.infoCardTitle}>100% Privado</Text>
-                        <Text style={styles.infoCardDesc}>Suas fotos são criptografadas e privadas</Text>
+                        <Text style={styles.infoCardTitle}>Acesso restrito</Text>
+                        <Text style={styles.infoCardDesc}>Suas fotos não aparecem no perfil nem para outros usuários</Text>
                     </View>
                 </View>
+            </View>
+            <View style={styles.consent}>
+                <Checkbox
+                    label="Autorizo comparar meu rosto na selfie com a foto do documento, só para confirmar minha identidade. A comparação usa um serviço da Amazon (AWS)."
+                    checked={consent}
+                    onChange={setConsent}
+                />
             </View>
         </View>
     );
@@ -398,11 +407,6 @@ export default function KycVerificationScreen() {
                     <Text style={styles.description}>
                         Sua identidade foi confirmada com sucesso. Bem-vindo ao Wellcome!
                     </Text>
-                    {kycResult.similarityScore && (
-                        <Text style={styles.scoreText}>
-                            Confiança: {kycResult.similarityScore}%
-                        </Text>
-                    )}
                 </View>
             );
         }
@@ -446,6 +450,7 @@ export default function KycVerificationScreen() {
     };
 
     const canProceed = () => {
+        if (step === 0) return consent;
         if (step === 1) return !!documentImage;
         if (step === 2) return !!selfieImage;
         return true;
@@ -642,6 +647,10 @@ const styles = StyleSheet.create({
         lineHeight: 21,
         marginBottom: Spacing.xl,
     },
+    consent: {
+        width: '100%',
+        marginTop: Spacing.xl,
+    },
     infoCards: {
         width: '100%',
         gap: Spacing.md,
@@ -789,12 +798,6 @@ const styles = StyleSheet.create({
         fontSize: 13,
         color: Palette.orangeDarker,
         lineHeight: 19,
-    },
-    scoreText: {
-        fontSize: 14,
-        color: Palette.green,
-        fontWeight: '800',
-        marginTop: 4,
     },
     pendingNote: {
         fontSize: 14,

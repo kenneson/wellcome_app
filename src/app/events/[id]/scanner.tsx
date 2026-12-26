@@ -39,6 +39,14 @@ try {
     // expo-camera not available - will show fallback UI
 }
 
+function readTicket(data: string): { bookingId?: string; eventId?: string } | null {
+    try {
+        return JSON.parse(data);
+    } catch {
+        return null;
+    }
+}
+
 type ScanResult = {
     valid: boolean;
     message: string;
@@ -98,9 +106,9 @@ function ScannerContent({ eventId, headerPaddingTop, onBack }: ScannerContentPro
         setValidating(true);
 
         try {
-            const parsed = JSON.parse(data);
+            const parsed = readTicket(data);
 
-            if (!parsed.bookingId || !parsed.eventId) {
+            if (!parsed?.bookingId || !parsed.eventId) {
                 setResult({ valid: false, message: 'QR Code inválido' });
                 setValidating(false);
                 return;
@@ -121,12 +129,12 @@ function ScannerContent({ eventId, headerPaddingTop, onBack }: ScannerContentPro
 
             const response = await registrationService.validateTicket(
                 parsed.bookingId,
-                session.user.id
+                parsed.eventId
             );
 
             setResult(response);
         } catch {
-            setResult({ valid: false, message: 'QR Code inválido ou ilegível' });
+            setResult({ valid: false, message: 'Não foi possível conferir o ingresso. Verifique a internet e tente de novo.' });
         } finally {
             setValidating(false);
         }
@@ -188,7 +196,7 @@ function ScannerContent({ eventId, headerPaddingTop, onBack }: ScannerContentPro
                                 styles.resultTitle,
                                 result.valid ? styles.resultTitleValid : styles.resultTitleInvalid
                             ]}>
-                                {result.valid ? 'Ingresso válido!' : 'Ingresso inválido'}
+                                {result.valid ? 'Entrada liberada' : 'Entrada não liberada'}
                             </Text>
 
                             <Text style={styles.resultMessage}>{result.message}</Text>
