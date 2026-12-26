@@ -1,14 +1,16 @@
 import { DefaultTheme, ThemeProvider } from 'expo-router/react-navigation';
 import { Session } from '@supabase/supabase-js';
-import { Stack, useRouter, useSegments } from 'expo-router';
+import { Stack, usePathname, useRouter, useSegments, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import 'react-native-reanimated';
 import './global.css';
 
 
+import { AppConnectionScreen } from '@/components/ui/AppConnectionScreen';
+import { signOutOfDevice } from '@/features/auth/signOut';
 import { AppLoadingScreen } from '@/components/ui/AppLoadingScreen';
-import { userService } from '@/services/api/UserService';
+import { ProfileNotFoundError, userService } from '@/services/api/UserService';
 import { supabase } from '@/shared/lib/supabase';
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -18,7 +20,7 @@ import { usePushNotifications } from '@/shared/hooks/usePushNotifications';
 import { queryClient } from '@/shared/lib/react-query';
 import { GluestackUIProvider } from '@/shared/ui/gluestack-ui-provider';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { goHome, resetToLogin } from '@/shared/lib/navigation';
+import { goHome, resetToLogin, takePendingReturn } from '@/shared/lib/navigation';
 
 export const unstable_settings = {
   anchor: '(tabs)',
@@ -30,128 +32,109 @@ export default function RootLayout() {
   const [session, setSession] = useState<Session | null>(null);
   const [initialized, setInitialized] = useState(false);
   const segments = useSegments();
+  const pathname = usePathname();
   const router = useRouter();
 
   const [isProfileComplete, setIsProfileComplete] = useState<boolean | null>(null);
   const [kycStatus, setKycStatus] = useState<KycStatus>(null);
-  const [profileCheckLoading, setProfileCheckLoading] = useState(true);
-  const lastUserId = useRef<string | null>(null);
+  const [profileFailed, setProfileFailed] = useState(false);
+  const activeUserId = useRef<string | null>(null);
+  const userId = session?.user?.id ?? null;
 
-  // Initialize Push Notifications
-  usePushNotifications(session?.user?.id);
+  usePushNotifications(userId ?? undefined);
 
   // 1. Handle Session
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setSession(session);
-      setInitialized(true);
-    });
-
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      setSession(session);
-      // Reset profile check on auth change/logout to force re-verify
-      if (!session) {
+    const applySession = (next: Session | null) => {
+      const nextUserId = next?.user?.id ?? null;
+      // A token refresh keeps the same person, so the screens stay as they are.
+      if (activeUserId.current !== nextUserId) {
+        if (activeUserId.current) queryClient.clear();
+        activeUserId.current = nextUserId;
         setIsProfileComplete(null);
         setKycStatus(null);
-        lastUserId.current = null;
-      } else {
-        setProfileCheckLoading(true);
+        setProfileFailed(false);
       }
-    });
+      setSession(next);
+    };
+
+    supabase.auth.getSession()
+      .then(({ data: { session } }) => applySession(session))
+      .catch(() => applySession(null))
+      .finally(() => setInitialized(true));
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => applySession(session));
 
     return () => subscription.unsubscribe();
   }, []);
 
-  async function checkProfile(force = false) {
-    if (!session?.user) {
-      setProfileCheckLoading(false);
-      return;
-    }
-
-    if (!force && session.user.id === lastUserId.current && isProfileComplete !== null) {
-      // Same user, already checked. Skip.
-      setProfileCheckLoading(false);
-      return;
-    }
-
-    setProfileCheckLoading(true);
-    lastUserId.current = session.user.id;
+  // 2. Load the profile once per person, and again when a screen asks for it
+  const refetchProfile = useCallback(async () => {
+    if (!userId) return;
+    setProfileFailed(false);
 
     try {
-      const profile = await userService.getProfile(session.user.id).catch((error) => {
-        console.error('Error fetching profile:', error);
-        return null;
-      });
-      if (!profile) {
-        setIsProfileComplete(false);
-        setKycStatus(null);
-      } else {
-        const complete = !!(profile.fullName && profile.occupation && profile.city && profile.neighborhood);
-        setIsProfileComplete(complete);
-        setKycStatus(profile.kycStatus as KycStatus || 'NOT_SUBMITTED');
-      }
-    } catch (e) {
-      console.error('Exception checking profile:', e);
-      setIsProfileComplete(false);
-      setKycStatus(null);
-    } finally {
-      setProfileCheckLoading(false);
+      const profile = await userService.getProfile(userId);
+      if (activeUserId.current !== userId) return;
+      setIsProfileComplete(!!(profile.fullName && profile.occupation && profile.city && profile.neighborhood));
+      setKycStatus(profile.kycStatus as KycStatus || 'NOT_SUBMITTED');
+    } catch (error) {
+      if (activeUserId.current !== userId) return;
+      if (error instanceof ProfileNotFoundError) setIsProfileComplete(false);
+      // No connection says nothing about the profile: never send someone back to the first steps for it.
+      else setProfileFailed(true);
     }
-  }
+  }, [userId]);
 
-  const refetchProfile = async () => {
-    await checkProfile(true);
-  };
-
-  // Auto check on session change - but we guard with ref to avoid loops if needed.
-  // Actually, simple effect is fine if we are careful.
   useEffect(() => {
-    if (initialized && session) {
-      checkProfile();
-    }
-  }, [session, initialized]);
-
+    void refetchProfile();
+  }, [refetchProfile]);
 
   // 3. Handle Navigation Protection
-  const currentSegment = segments[0] as string;
+  const path = segments as string[];
+  const currentSegment: string | undefined = path[0];
   const inAuthGroup = currentSegment === 'auth';
-  // Legal documents are linked from the sign-up screen, so they must open without a session.
-  const isPublicRoute = currentSegment === 'legal';
+  // Events can be seen without an account; each action inside them asks for one.
+  const isPublicRoute = !currentSegment
+    || currentSegment === '(tabs)'
+    || currentSegment === 'legal'
+    || (currentSegment === 'events' && path[1] === '[id]' && path.length === 2);
 
   useEffect(() => {
     if (!initialized) return;
 
-    if (!session && !inAuthGroup && !isPublicRoute) {
-      // Not logged in -> go to login
-      resetToLogin();
+    if (!session) {
+      if (!inAuthGroup && !isPublicRoute) resetToLogin(pathname as Href);
       return;
     }
 
-    if (session && inAuthGroup) {
+    if (inAuthGroup) {
       goHome();
       return;
     }
 
-    // Check for incomplete profile
-    if (session && isProfileComplete === false) {
-      // Allow access to welcome screen
-      if (currentSegment === 'welcome') return;
-
-      // Force redirect to welcome/onboarding
-      router.replace('/welcome');
+    if (isProfileComplete === false) {
+      if (currentSegment !== 'welcome') router.replace('/welcome');
       return;
     }
+
     // KYC is required only for financial host actions, not general app access.
-    else if (session && isProfileComplete === true) {
+    if (isProfileComplete === true) {
       if (currentSegment === 'welcome') {
         goHome();
+        return;
       }
+      const returnTo = takePendingReturn();
+      if (returnTo) router.navigate(returnTo);
     }
-  }, [currentSegment, initialized, session, segments, isProfileComplete, inAuthGroup, isPublicRoute, router]);
+  }, [currentSegment, initialized, session, isProfileComplete, inAuthGroup, isPublicRoute, pathname, router]);
+
+  if (session && isProfileComplete === null && profileFailed) {
+    return <AppConnectionScreen onRetry={refetchProfile} onSignOut={() => void signOutOfDevice(session.user.id)} />;
+  }
 
   if (
     !initialized ||
-    (session && profileCheckLoading) ||
     (session && isProfileComplete === null) ||
     (!session && !inAuthGroup && !isPublicRoute) ||
     (session && inAuthGroup)
@@ -159,12 +142,12 @@ export default function RootLayout() {
     return <AppLoadingScreen />;
   }
 
-  const isEventDetails = currentSegment === 'events' && segments[1] === '[id]';
+  const isEventDetails = currentSegment === 'events' && path[1] === '[id]';
 
   return (
     <GluestackUIProvider mode="light">
       <QueryClientProvider client={queryClient}>
-        <UserProfileContext.Provider value={{ isProfileComplete, kycStatus, refetchProfile }}>
+        <UserProfileContext.Provider value={{ userId, isProfileComplete, kycStatus, refetchProfile }}>
           <ThemeProvider value={DefaultTheme}>
             <View style={{ flex: 1, backgroundColor: '#FF8C42' }}>
             {!isEventDetails && (

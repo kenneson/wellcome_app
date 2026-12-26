@@ -1,23 +1,10 @@
+import { useUserProfile } from '@/context/UserProfileContext';
 import { userService } from '@/services/api/UserService';
-import { supabase } from '@/shared/lib/supabase';
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
 
-/** Signed-in user id, resolved once from the Supabase session. */
+/** Signed-in user id, or null while browsing without an account. */
 export function useSessionUserId() {
-    const [userId, setUserId] = useState<string | null>(null);
-
-    useEffect(() => {
-        let active = true;
-        supabase.auth.getSession().then(({ data: { session } }) => {
-            if (active) setUserId(session?.user?.id ?? null);
-        });
-        return () => {
-            active = false;
-        };
-    }, []);
-
-    return userId;
+    return useUserProfile().userId;
 }
 
 /**

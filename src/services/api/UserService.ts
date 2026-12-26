@@ -27,6 +27,9 @@ export interface UserProfile {
     pixKeyType?: string | null;
 }
 
+/** The server answered that this person has no profile yet, unlike a failed connection. */
+export class ProfileNotFoundError extends Error {}
+
 export class UserService {
     private apiUrl = `${API_URL}/users`;
 
@@ -60,6 +63,7 @@ export class UserService {
             headers: await this.getOptionalAuthHeaders(),
         });
         if (!response.ok) {
+            if (response.status === 404) throw new ProfileNotFoundError('Profile not found');
             throw new Error('Failed to fetch profile');
         }
         return response.json();

@@ -16,6 +16,8 @@ import {
     View,
 } from 'react-native';
 import { friendlyErrorMessage } from '@/shared/lib/errorMessages';
+import { signOutOfDevice } from '@/features/auth/signOut';
+import { useSessionUserId } from '@/hooks/useMyProfile';
 import { resetToLogin } from '@/shared/lib/navigation';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
@@ -33,6 +35,7 @@ interface SettingsRowProps {
 
 export default function SettingsScreen() {
     const router = useRouter();
+    const userId = useSessionUserId();
     const [signingOut, setSigningOut] = useState(false);
     const [testingNotification, setTestingNotification] = useState(false);
 
@@ -45,8 +48,7 @@ export default function SettingsScreen() {
                 onPress: async () => {
                     setSigningOut(true);
                     try {
-                        const { error } = await supabase.auth.signOut();
-                        if (error) throw error;
+                        await signOutOfDevice(userId);
                         resetToLogin();
                     } catch (error: any) {
                         Alert.alert('Erro ao sair', friendlyErrorMessage(error, 'Tente novamente.'));

@@ -9,6 +9,7 @@ import { useUnreadNotifications } from '@/hooks/useUnreadNotifications';
 import { eventService } from '@/services/api/EventService';
 import { BorderRadius, Dimensions, Palette, Spacing } from '@/shared/constants/theme';
 import { supabase } from '@/shared/lib/supabase';
+import { openLogin } from '@/shared/lib/navigation';
 import { formatFirstName } from '@/utils/formatters';
 import * as Location from 'expo-location';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -81,7 +82,7 @@ export default function HomeScreen() {
   useFocusEffect(
     useCallback(() => {
       if (userId) void refetchProfile();
-      void refetchUnread();
+      if (userId) void refetchUnread();
     }, [refetchProfile, refetchUnread, userId])
   );
 
@@ -99,14 +100,9 @@ export default function HomeScreen() {
       const { status } = await Location.requestForegroundPermissionsAsync();
 
       if (status !== 'granted') {
-        Alert.alert(
-          'Precisamos da sua localização',
-          'Não foi possível acessar o GPS. Escolha sua cidade para ver eventos próximos.'
-        );
         setEvents([]);
         setEventsError(null);
         setLoadingEvents(false);
-        setShowLocationModal(true);
         return;
       }
 
@@ -147,7 +143,6 @@ export default function HomeScreen() {
       setEvents([]);
       setEventsError('Não foi possível obter sua localização.');
       setLoadingEvents(false);
-      setShowLocationModal(true);
     } finally {
       setLoadingLocation(false);
     }
@@ -260,7 +255,7 @@ export default function HomeScreen() {
     let icon = 'calendar-outline';
     let title = 'Nenhum evento por perto';
     let body = 'Que tal ser o primeiro a criar um evento na sua região?';
-    let action = { label: 'Criar evento', onPress: () => router.push('/events/create') };
+    let action = { label: 'Criar evento', onPress: () => userId ? router.push('/events/create') : openLogin('/events/create') };
 
     if (!locationCoords) {
       icon = 'location-outline';
@@ -298,7 +293,15 @@ export default function HomeScreen() {
   return (
     <View style={styles.container}>
       <BrandHeader
-        actions={(
+        actions={!userId ? (
+          <TouchableOpacity
+            style={styles.signInButton}
+            onPress={() => openLogin()}
+            accessibilityRole="button"
+          >
+            <Text style={styles.signInButtonText}>Entrar</Text>
+          </TouchableOpacity>
+        ) : (
           <>
             <HeaderIconButton
               icon="chatbubble-outline"
@@ -521,6 +524,19 @@ function NextBookingCard({ booking, onOpen, onTicket }: { booking: any; onOpen: 
 }
 
 const styles = StyleSheet.create({
+  signInButton: {
+    minHeight: 44,
+    paddingHorizontal: Spacing.lg,
+    borderRadius: BorderRadius.full,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  signInButtonText: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: Palette.orangeDarker,
+  },
   container: {
     flex: 1,
     backgroundColor: Palette.paper,

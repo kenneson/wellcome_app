@@ -19,6 +19,7 @@ import {
 import { KeyboardAwareScrollView } from '@/components/ui/KeyboardAwareScrollView';
 import { BrandHeader, BrandSheet } from '@/components/ui/wellcome';
 import { BorderRadius, Palette, Spacing } from '@/shared/constants/theme';
+import { resetToHome } from '@/shared/lib/navigation';
 import { friendlyErrorMessage } from '@/shared/lib/errorMessages';
 import { FieldErrors, loginSchema, validateForm } from '@/shared/lib/validation';
 
@@ -152,7 +153,7 @@ export default function LoginScreen() {
                                 accessibilityState={{ disabled: loading, busy: loading }}
                             >
                                 <Text style={styles.loginButtonText}>
-                                    {loading ? 'Carregando...' : 'Login'}
+                                    {loading ? 'Entrando...' : 'Entrar'}
                                 </Text>
                             </TouchableOpacity>
 
@@ -167,6 +168,14 @@ export default function LoginScreen() {
                                 <Text style={styles.socialButtonText}>Continuar com Google</Text>
                             </TouchableOpacity>
                         </View>
+
+                        <TouchableOpacity
+                            style={styles.browseButton}
+                            onPress={() => resetToHome()}
+                            accessibilityRole="button"
+                        >
+                            <Text style={styles.signupText}>Ver eventos sem entrar</Text>
+                        </TouchableOpacity>
 
                         <View style={styles.footer}>
                             <Text style={styles.footerText}>Não tem uma conta? </Text>
@@ -184,6 +193,12 @@ export default function LoginScreen() {
 }
 
 const styles = StyleSheet.create({
+    browseButton: {
+        minHeight: 48,
+        alignItems: 'center',
+        justifyContent: 'center',
+        marginTop: Spacing.lg,
+    },
     screen: {
         flex: 1,
         backgroundColor: Palette.paper,
