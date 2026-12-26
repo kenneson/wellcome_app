@@ -132,3 +132,11 @@ MIN_WITHDRAWAL_AMOUNT=50
 - Responsabilidade tributaria e emissao de documentos fiscais para anfitriao e plataforma.
 - Tratamento operacional de chargeback depois que o anfitriao ja sacou.
 - Revisao juridica final das politicas publicadas e dos prazos comerciais.
+
+## Contas e moderacao
+
+- Eventos podem ser vistos sem conta. Participar, criar, conversar e denunciar exigem conta.
+- Novas contas confirmam ter 18 anos ou mais e aceitam os documentos no primeiro acesso. O servidor guarda a data.
+- Uma conta suspensa nao usa o app, e seus eventos saem da busca. Ela ainda pode pedir a exclusao. Eventos ja marcados continuam ate o administrador cancelar.
+- Cancelar um evento pela moderacao segue as regras do cancelamento pelo anfitriao, inclusive devolucao e multa.
+- A exclusao apaga dados pessoais, CPF, cartoes, rascunhos e o texto das mensagens. O historico financeiro fica sem o nome.

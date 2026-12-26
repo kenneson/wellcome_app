@@ -14,7 +14,7 @@ import { Palette, Spacing } from '@/shared/constants/theme';
 import * as Location from 'expo-location';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, Linking, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { Alert, Linking, Platform, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 
 const RULES = ['Não é permitido fumar', 'Barulho moderado', 'Não indicado para crianças', 'Não aceita animais'];
 
@@ -123,15 +123,18 @@ export default function EventCreateLocation() {
                 <Text style={styles.sectionTitle}>Endereço</Text>
                 <Text style={styles.subtitle}>O endereço exato só será liberado para participantes autorizados.</Text>
 
-                <View style={styles.gpsButton}>
-                    <WellcomeButton
-                        label="Usar localização atual"
-                        icon="location.fill"
-                        variant="secondary"
-                        loading={loadingGPS}
-                        onPress={() => void handleUseGPS()}
-                    />
-                </View>
+                {/* Android only shares the approximate location, which would fill in the wrong street. */}
+                {Platform.OS !== 'android' && (
+                    <View style={styles.gpsButton}>
+                        <WellcomeButton
+                            label="Usar localização atual"
+                            icon="location.fill"
+                            variant="secondary"
+                            loading={loadingGPS}
+                            onPress={() => void handleUseGPS()}
+                        />
+                    </View>
+                )}
 
                 <View style={styles.searchButton}>
                     <WellcomeButton

@@ -34,6 +34,13 @@ export class PrismaUserRepository implements UserRepository {
 
     async update(id: string, data: Partial<User>): Promise<User> {
         const profileData = mapUserProfileUpdate(data);
+        if (data.expoPushToken) {
+            // One phone, one account: whoever used it before stops being notified there.
+            await prisma.user.updateMany({
+                where: { expoPushToken: data.expoPushToken, id: { not: id } },
+                data: { expoPushToken: null },
+            });
+        }
         const user = await prisma.user.upsert({
             where: { id },
             update: profileData,

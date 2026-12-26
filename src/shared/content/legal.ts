@@ -50,6 +50,13 @@ export const LEGAL_DOCUMENTS: Record<LegalDocumentKey, LegalDocument> = {
                 ],
             },
             {
+                title: 'Idade e conteúdo',
+                paragraphs: [
+                    'O Wellcome é para pessoas com 18 anos ou mais.',
+                    'Não toleramos conteúdo ofensivo nem abuso. Qualquer evento, perfil, avaliação ou mensagem pode ser denunciado no app, e você pode bloquear outra pessoa. Podemos remover conteúdo, cancelar eventos e suspender contas que descumprirem estas regras.',
+                ],
+            },
+            {
                 title: 'Contato',
                 paragraphs: [
                     'Para suporte, privacidade, exclusão de conta ou dúvidas sobre estas regras, escreva para wellcomeappdesenvolvedor@gmail.com.',
@@ -60,23 +67,26 @@ export const LEGAL_DOCUMENTS: Record<LegalDocumentKey, LegalDocument> = {
     privacy: {
         eyebrow: 'POLÍTICA DE PRIVACIDADE',
         title: 'Como a Wellcome trata seus dados.',
-        updatedAt: '23 de agosto de 2026',
+        updatedAt: '26 de dezembro de 2026',
         introduction: 'Tratamos somente os dados necessários para operar eventos, proteger a comunidade, processar pagamentos e cumprir obrigações legais.',
         sections: [
             {
                 title: 'Dados tratados',
-                paragraphs: ['Podemos tratar dados de conta e contato, perfil, eventos e inscrições, localização informada, mensagens operacionais, registros de acesso, dados de cobrança e informações de verificação de identidade.'],
-                bullets: [
-                    'Fotos de documento e selfie podem ser usadas na verificação de identidade.',
-                    'Dados completos de cartão são processados pelo provedor de pagamento e não devem ser armazenados pela Wellcome.',
-                    'Registros técnicos podem ser usados para segurança, prevenção a fraude e suporte.',
+                paragraphs: [
+                    'Conta e perfil: nome, e-mail, telefone, foto, cidade, bairro, idiomas, restrições alimentares e outras informações que você escolhe preencher.',
+                    'Uso da plataforma: eventos, fotos de eventos, inscrições, respostas ao anfitrião, avaliações, denúncias, mensagens do chat, identificador de notificações do aparelho e registros de acesso, como o endereço IP.',
+                    'Localização: a cidade ou o endereço que você informa e, se você autorizar, a localização do aparelho, aproximada ou precisa. Ela serve para mostrar eventos perto de você e, quando você pede, preencher o endereço de um evento que está criando. O app só usa a localização enquanto está aberto, e você pode negar ou retirar a permissão e escolher a cidade manualmente.',
+                    'Pagamentos e saques: nome, CPF ou CNPJ, telefone e endereço de cobrança, histórico de pagamentos e chave Pix. Os dados completos do cartão são enviados ao provedor de pagamento, e a Wellcome guarda apenas o nome do titular, a bandeira, a validade, os quatro últimos dígitos e um código do provedor.',
+                    'Verificação de identidade: fotos do documento e selfie, com comparação do rosto entre as duas imagens. É exigida para receber por eventos e sacar.',
                 ],
             },
             {
                 title: 'Finalidades e bases',
                 paragraphs: [
                     'Usamos os dados para executar o serviço solicitado, cumprir obrigações legais, prevenir fraude, exercer direitos e, quando necessário, com seu consentimento.',
-                    'Podemos compartilhar dados estritamente necessários com fornecedores de infraestrutura, identidade, armazenamento, comunicação e pagamentos, incluindo Supabase, AWS e Asaas, sujeitos às regras aplicáveis.',
+                    'Podemos compartilhar apenas os dados necessários com fornecedores de infraestrutura, autenticação, armazenamento, verificação de identidade, comunicação e pagamentos, incluindo Supabase (conta, banco de dados e arquivos), AWS (comparação facial), Asaas (pagamentos), Geoapify (busca de endereços), Google (mapas, login e notificações), Apple (login) e Expo (notificações), além de autoridades quando houver obrigação legal.',
+                    'Outros usuários veem seu perfil público e o que você publica. O anfitrião vê sua inscrição e suas respostas. O endereço exato de um evento só aparece para quem foi autorizado a participar.',
+                    'Não vendemos dados pessoais.',
                 ],
             },
             {

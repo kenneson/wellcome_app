@@ -26,6 +26,9 @@
     },
     "android": {
       "package": "br.com.wellcomeapp",
+      "blockedPermissions": [
+        "android.permission.ACCESS_FINE_LOCATION"
+      ],
       "googleServicesFile": "./google-services.json",
       "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {

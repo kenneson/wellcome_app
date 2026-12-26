@@ -9,6 +9,7 @@ import React, { useState } from 'react';
 import {
     ActivityIndicator,
     Alert,
+    Linking,
     ScrollView,
     StyleSheet,
     Text,
@@ -16,6 +17,7 @@ import {
     View,
 } from 'react-native';
 import { friendlyErrorMessage } from '@/shared/lib/errorMessages';
+import { SUPPORT_EMAIL } from '@/shared/constants/support';
 import { signOutOfDevice } from '@/features/auth/signOut';
 import { useSessionUserId } from '@/hooks/useMyProfile';
 import { resetToLogin } from '@/shared/lib/navigation';
@@ -38,6 +40,14 @@ export default function SettingsScreen() {
     const userId = useSessionUserId();
     const [signingOut, setSigningOut] = useState(false);
     const [testingNotification, setTestingNotification] = useState(false);
+
+    const openSupport = async () => {
+        try {
+            await Linking.openURL(`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent('Ajuda com o Wellcome')}`);
+        } catch {
+            Alert.alert('Fale com a gente', `Escreva para ${SUPPORT_EMAIL}.`);
+        }
+    };
 
     const handleSignOut = () => {
         Alert.alert('Sair da conta', 'Deseja encerrar sua sessão neste aparelho?', [
@@ -146,6 +156,14 @@ export default function SettingsScreen() {
                             title="Notificações"
                             subtitle="Veja avisos e atualizações do Wellcome"
                             onPress={() => router.push('/notifications')}
+                        />
+                        <SettingsRow
+                            icon="chatbubble-outline"
+                            iconColor={Palette.green}
+                            iconBackground={Palette.greenSoft}
+                            title="Ajuda"
+                            subtitle={SUPPORT_EMAIL}
+                            onPress={() => void openSupport()}
                         />
                         {__DEV__ && (
                             <SettingsRow

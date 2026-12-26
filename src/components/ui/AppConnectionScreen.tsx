@@ -29,7 +29,7 @@ export function AppConnectionScreen({ onRetry, onSignOut, suspendedMessage, onDe
                 {suspendedMessage ? 'Conta suspensa' : 'Não conseguimos carregar sua conta'}
             </Text>
             <Text style={styles.body}>
-                {suspendedMessage ?? 'Verifique sua internet e tente novamente. Seus dados continuam salvos.'}
+                {suspendedMessage ? `${suspendedMessage} ${SUPPORT_EMAIL}` : 'Verifique sua internet e tente novamente. Seus dados continuam salvos.'}
             </Text>
             <TouchableOpacity
                 style={styles.button}
@@ -43,7 +43,7 @@ export function AppConnectionScreen({ onRetry, onSignOut, suspendedMessage, onDe
             {!!suspendedMessage && (
                 <TouchableOpacity
                     style={styles.secondary}
-                    onPress={() => void Linking.openURL(`mailto:${SUPPORT_EMAIL}`)}
+                    onPress={() => void Linking.openURL(`mailto:${SUPPORT_EMAIL}`).catch(() => undefined)}
                     accessibilityRole="link"
                 >
                     <Text style={styles.secondaryText}>Falar com o suporte</Text>
