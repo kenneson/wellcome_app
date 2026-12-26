@@ -9,6 +9,7 @@ import './global.css';
 
 import { AppConnectionScreen } from '@/components/ui/AppConnectionScreen';
 import { signOutOfDevice } from '@/features/auth/signOut';
+import { NoticeHost } from '@/components/ui/NoticeHost';
 import { AppLoadingScreen } from '@/components/ui/AppLoadingScreen';
 import { AccountSuspendedError, ProfileNotFoundError, userService } from '@/services/api/UserService';
 import { supabase } from '@/shared/lib/supabase';
@@ -216,6 +217,7 @@ export default function RootLayout() {
                 <Stack.Screen name="legal/[document]" options={{ headerShown: false }} />
               </Stack>
             </View>
+            <NoticeHost />
             </View>
           </ThemeProvider>
         </UserProfileContext.Provider>

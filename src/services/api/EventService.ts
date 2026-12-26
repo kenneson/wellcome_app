@@ -1,8 +1,6 @@
 import { supabase } from '@/shared/lib/supabase';
 import { EventCreationState } from '@/entities/event/model/types';
 import { Event } from '@/entities/event/types';
-import { Platform } from 'react-native';
-import * as Location from 'expo-location';
 import { API_URL } from '@/shared/config/api';
 import { INVALID_EVENT_PRICE_MESSAGE, isValidEventPrice, parseEventPrice } from '@/shared/config/payments';
 import { isEventRegistrationClosed } from '@/shared/lib/eventAvailability';
@@ -29,7 +27,7 @@ export class EventService {
         const response = await fetch(`${API_URL}/payments/config`, {
             headers: await this.getOptionalAuthHeaders(),
         });
-        if (!response.ok) throw new Error('Falha ao carregar configuracao de pagamentos');
+        if (!response.ok) throw new Error('Falha ao carregar configuração de pagamentos');
         return response.json();
     }
 
@@ -58,24 +56,6 @@ export class EventService {
         if (markerIndex < 0) return;
         const path = decodeURIComponent(publicUrl.slice(markerIndex + marker.length));
         await supabase.storage.from('event-images').remove([path]);
-    }
-
-    async geocodeLocation(address: string): Promise<{ latitude: number | null, longitude: number | null }> {
-        if (Platform.OS === 'web') {
-            return { latitude: null, longitude: null };
-        }
-
-        try {
-            const geocoded = await Location.geocodeAsync(address);
-            if (geocoded && geocoded.length > 0) {
-                return {
-                    latitude: geocoded[0].latitude,
-                    longitude: geocoded[0].longitude
-                };
-            }
-        } catch {
-        }
-        return { latitude: null, longitude: null };
     }
 
     private buildDietaryOptions(data: EventCreationState): string[] {

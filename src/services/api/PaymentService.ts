@@ -53,7 +53,7 @@ export interface PixPaymentResult {
 export class PaymentService {
     private async headers(): Promise<Record<string, string>> {
         const { data: { session } } = await supabase.auth.getSession();
-        if (!session?.access_token) throw new Error('Sessao expirada. Faca login novamente.');
+        if (!session?.access_token) throw new Error('Sua sessão expirou. Entre novamente para continuar.');
         return {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${session.access_token}`,
@@ -104,7 +104,7 @@ export class PaymentService {
         });
         if (!response.ok) {
             const error = await response.json().catch(() => ({}));
-            throw new Error(error.message || 'Nao foi possivel concluir a operacao');
+            throw new Error(error.message || 'Não foi possível concluir a operação');
         }
         if (response.status === 204) return undefined as T;
         return response.json();

@@ -119,7 +119,7 @@ const styles = StyleSheet.create({
         bottom: 0,
         left: 0,
         borderRadius: BorderRadius.full,
-        backgroundColor: Palette.orange,
+        backgroundColor: Palette.orangeDeep,
     },
     step: {
         flex: 1,
@@ -137,17 +137,17 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
     },
     dotCompleted: {
-        backgroundColor: Palette.orange,
-        borderColor: Palette.orange,
+        backgroundColor: Palette.orangeDeep,
+        borderColor: Palette.orangeDeep,
     },
     dotCurrent: {
-        borderColor: Palette.orange,
+        borderColor: Palette.orangeDeep,
     },
     dotInner: {
         width: 10,
         height: 10,
         borderRadius: 5,
-        backgroundColor: Palette.orange,
+        backgroundColor: Palette.orangeDeep,
     },
     label: {
         fontSize: 11,

@@ -8,7 +8,6 @@ import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-rou
 import React, { useCallback, useRef, useState } from 'react';
 import {
     ActivityIndicator,
-    Alert,
     FlatList,
     KeyboardAvoidingView,
     Platform,
@@ -22,6 +21,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { goHome } from '@/shared/lib/navigation';
 import { friendlyErrorMessage } from '@/shared/lib/errorMessages';
+import { LoadErrorState } from '@/components/ui/LoadErrorState';
+import { notify } from '@/shared/lib/notify';
 
 export default function ConversationScreen() {
     const { id } = useLocalSearchParams<{ id: string }>();
@@ -52,7 +53,7 @@ export default function ConversationScreen() {
             setMessages(messageData);
             void chatService.markRead(id);
         } catch (error: any) {
-            if (!silent) Alert.alert('Mensagens', friendlyErrorMessage(error, 'Não foi possível carregar a conversa.'));
+            console.error('[Conversation] Falha ao carregar', error?.message);
         } finally {
             setLoading(false);
         }
@@ -75,7 +76,7 @@ export default function ConversationScreen() {
             requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: true }));
         } catch (error: any) {
             setDraft(body);
-            Alert.alert('Não foi possível enviar', friendlyErrorMessage(error, 'Tente novamente.'));
+            notify.error('Não foi possível enviar', friendlyErrorMessage(error, 'Tente novamente.'));
         } finally {
             setSending(false);
         }
@@ -97,6 +98,18 @@ export default function ConversationScreen() {
         );
     }
 
+    if (!conversation) {
+        return (
+            <View style={styles.container}>
+                <Stack.Screen options={{ headerShown: false }} />
+                <BrandStackHeader eyebrow="CONVERSA" title="Mensagens" />
+                <BrandSheet>
+                    <LoadErrorState title="Não foi possível carregar a conversa" onRetry={() => void load()} />
+                </BrandSheet>
+            </View>
+        );
+    }
+
     return (
         <View style={styles.container}>
             <Stack.Screen options={{ headerShown: false }} />
@@ -106,7 +119,7 @@ export default function ConversationScreen() {
                 keyboardVerticalOffset={0}
             >
                 <BrandStackHeader
-                    eyebrow={conversation?.event.title ? conversation.event.title.toUpperCase() : 'CONVERSA'}
+                    eyebrow={conversation.event.title ? conversation.event.title.toUpperCase() : 'CONVERSA'}
                     title={other?.fullName || 'Participante'}
                     actions={(
                         <HeaderIconButton icon="flag-outline" accessibilityLabel="Denunciar conversa" onPress={() => { setReportedMessageId(null); setReportVisible(true); }} />
@@ -143,7 +156,8 @@ export default function ConversationScreen() {
                             value={draft}
                             onChangeText={setDraft}
                             placeholder="Escreva uma mensagem"
-                            placeholderTextColor={Palette.subtle}
+                            accessibilityLabel="Mensagem"
+                            placeholderTextColor={Palette.placeholder}
                             multiline
                             maxLength={2000}
                             editable={!sending}
@@ -218,14 +232,14 @@ const styles = StyleSheet.create({
     mineRow: { justifyContent: 'flex-end' },
     theirRow: { justifyContent: 'flex-start' },
     bubble: { maxWidth: '82%', paddingHorizontal: 14, paddingTop: 9, paddingBottom: 6, borderRadius: 20 },
-    mineBubble: { backgroundColor: Palette.orange, borderBottomRightRadius: 6 },
+    mineBubble: { backgroundColor: Palette.orangeDeep, borderBottomRightRadius: 6 },
     theirBubble: { backgroundColor: Palette.surface, borderWidth: 1, borderColor: Palette.lineSoft, borderBottomLeftRadius: 6 },
     messageText: { fontSize: 15, lineHeight: 21, color: Palette.ink },
     mineText: { color: '#FFFFFF' },
     messageTime: { alignSelf: 'flex-end', marginTop: 3, fontSize: 10, color: Palette.muted },
-    mineTime: { color: Palette.orangeOnBrand },
+    mineTime: { color: '#FFFFFF' },
     composer: { flexDirection: 'row', alignItems: 'flex-end', paddingHorizontal: Spacing.md, paddingTop: Spacing.sm, borderTopWidth: 1, borderTopColor: Palette.lineSoft, backgroundColor: Palette.surface },
     input: { flex: 1, minHeight: 48, maxHeight: 120, paddingHorizontal: Spacing.lg, paddingTop: 13, paddingBottom: 13, borderRadius: 24, borderWidth: 1, borderColor: Palette.line, backgroundColor: Palette.paper, color: Palette.ink, fontSize: 15 },
-    sendButton: { width: 48, height: 48, borderRadius: BorderRadius.full, marginLeft: Spacing.sm, alignItems: 'center', justifyContent: 'center', backgroundColor: Palette.orange },
+    sendButton: { width: 48, height: 48, borderRadius: BorderRadius.full, marginLeft: Spacing.sm, alignItems: 'center', justifyContent: 'center', backgroundColor: Palette.orangeDeep },
     sendDisabled: { opacity: 0.45 },
 });

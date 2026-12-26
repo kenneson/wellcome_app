@@ -38,7 +38,7 @@ export function StatusBadge({ status, className }: StatusBadgeProps) {
         case 'WAITLIST':
             containerClass = 'bg-blue-100';
             textClass = 'text-blue-800';
-            label = 'Lista de Espera';
+            label = 'Lista de espera';
             break;
         case RegistrationStatus.CANCELLED:
         case 'CANCELLED':

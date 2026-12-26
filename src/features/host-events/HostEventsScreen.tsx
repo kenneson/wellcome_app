@@ -7,7 +7,7 @@ import { BorderRadius, Elevation, Palette, Spacing } from '@/shared/constants/th
 import { getEventStart, isEventRegistrationClosed } from '@/shared/lib/eventAvailability';
 import { DEFAULT_PLACEHOLDER_IMAGE } from '@/shared/lib/styles';
 import { supabase } from '@/shared/lib/supabase';
-import { formatPrice } from '@/utils/formatters';
+import { formatCurrency, formatPrice } from '@/utils/formatters';
 import { getOptimizedImageUrl } from '@/utils/imageOptimizer';
 import { Image } from 'expo-image';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -24,6 +24,7 @@ import {
     View,
 } from 'react-native';
 import { friendlyErrorMessage } from '@/shared/lib/errorMessages';
+import { notify } from '@/shared/lib/notify';
 
 type DashboardFilter = 'overview' | 'attention' | 'upcoming' | 'drafts' | 'past';
 
@@ -76,11 +77,11 @@ const DRAFT_STEP_ROUTES = [
 const palette = {
     canvas: Palette.paper,
     surface: Palette.surface,
-    primary: Palette.orange,
+    primary: Palette.orangeDeep,
     primarySoft: Palette.orangeSoft,
     text: Palette.ink,
     muted: Palette.inkSoft,
-    subtle: Palette.subtle,
+    subtle: Palette.muted,
     border: Palette.line,
     success: Palette.green,
     successSoft: Palette.greenSoft,
@@ -265,10 +266,10 @@ export default function HostEventsScreen() {
                             const result = await eventService.deleteEvent(event.id);
                             setEvents((current) => current.filter((item) => item.id !== event.id));
                             if (result.cancellationFee > 0) {
-                                Alert.alert('Evento cancelado', `Taxa de cancelamento debitada: R$ ${result.cancellationFee.toFixed(2).replace('.', ',')}.`);
+                                notify.success('Evento cancelado', `Taxa de cancelamento debitada: ${formatCurrency(result.cancellationFee)}.`);
                             }
                         } catch (error: any) {
-                            Alert.alert('Não foi possível cancelar', friendlyErrorMessage(error, 'Tente novamente.'));
+                            notify.error('Não foi possível cancelar', friendlyErrorMessage(error, 'Tente novamente.'));
                         }
                     },
                 },
@@ -290,7 +291,7 @@ export default function HostEventsScreen() {
                         await eventDraftService.removeLocal(draft.id);
                         setDrafts((current) => current.filter((item) => item.id !== draft.id));
                     } catch (error: any) {
-                        Alert.alert('Não foi possível excluir', friendlyErrorMessage(error, 'Tente novamente.'));
+                        notify.error('Não foi possível excluir', friendlyErrorMessage(error, 'Tente novamente.'));
                     }
                 },
             },
@@ -647,9 +648,9 @@ function EventCard({ event, onOpen, onEdit, onRegistrations, onDelete }: EventCa
 
             {needsLocationReview && (
                 <TouchableOpacity style={styles.locationWarning} onPress={onEdit} accessibilityRole="button">
-                    <AppIcon name="warning-outline" size={19} color="#8A4B08" />
+                    <AppIcon name="warning-outline" size={19} color={Palette.orangeDarker} />
                     <Text style={styles.locationWarningText}>Complete a cidade e o estado antes de divulgar.</Text>
-                    <AppIcon name="chevron-forward" size={18} color="#8A4B08" />
+                    <AppIcon name="chevron-forward" size={18} color={Palette.orangeDarker} />
                 </TouchableOpacity>
             )}
 
@@ -860,13 +861,13 @@ const styles = StyleSheet.create({
         marginTop: Spacing.md,
         padding: Spacing.md,
         borderRadius: BorderRadius.lg,
-        backgroundColor: '#FFF0EE',
+        backgroundColor: Palette.dangerSoft,
         borderWidth: 1,
-        borderColor: '#F7C5BF',
+        borderColor: Palette.dangerLine,
     },
     errorCopy: { flex: 1 },
     errorTitle: { fontSize: 13, fontWeight: '800', color: palette.danger },
-    errorDescription: { marginTop: 2, fontSize: 11, lineHeight: 15, color: '#8A342B' },
+    errorDescription: { marginTop: 2, fontSize: 11, lineHeight: 15, color: Palette.danger },
     retryButton: { minWidth: 58, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
     retryButtonText: { fontSize: 13, fontWeight: '800', color: palette.danger },
     searchBox: {
@@ -909,16 +910,16 @@ const styles = StyleSheet.create({
         ...Elevation.card,
     },
     eventSummary: { minHeight: 142, flexDirection: 'row', padding: Spacing.md },
-    eventImage: { width: 112, minHeight: 118, borderRadius: BorderRadius.lg, backgroundColor: '#ECEEF1' },
+    eventImage: { width: 112, minHeight: 118, borderRadius: BorderRadius.lg, backgroundColor: Palette.track },
     eventInfo: { flex: 1, minWidth: 0, paddingLeft: Spacing.md },
     statusLine: { minHeight: 24, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 5 },
     statusBadge: { minHeight: 22, justifyContent: 'center', paddingHorizontal: 7, borderRadius: BorderRadius.full },
     statusBadgeActive: { backgroundColor: palette.successSoft },
-    statusBadgePast: { backgroundColor: '#EFF1F3' },
+    statusBadgePast: { backgroundColor: Palette.track },
     statusBadgeText: { fontSize: 9, letterSpacing: 0.5, fontWeight: '800' },
     statusBadgeTextActive: { color: palette.success },
     statusBadgeTextPast: { color: palette.muted },
-    pendingCountBadge: { minHeight: 22, justifyContent: 'center', paddingHorizontal: 7, borderRadius: BorderRadius.full, backgroundColor: '#FFE6D5' },
+    pendingCountBadge: { minHeight: 22, justifyContent: 'center', paddingHorizontal: 7, borderRadius: BorderRadius.full, backgroundColor: Palette.orangeSoft },
     pendingCountBadgeText: { fontSize: 8, letterSpacing: 0.3, fontWeight: '800', color: palette.warning },
     eventTitle: { marginTop: 5, fontSize: 17, lineHeight: 21, fontWeight: '800', color: palette.text },
     metadataLine: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 6 },
@@ -929,7 +930,7 @@ const styles = StyleSheet.create({
     capacityHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 7 },
     capacityLabel: { fontSize: 11, fontWeight: '700', color: palette.muted },
     capacityValue: { fontSize: 11, fontWeight: '800', color: palette.text },
-    progressTrack: { height: 6, overflow: 'hidden', borderRadius: 3, backgroundColor: '#ECEEF1' },
+    progressTrack: { height: 6, overflow: 'hidden', borderRadius: 3, backgroundColor: Palette.track },
     progressFill: { height: '100%', borderRadius: 3, backgroundColor: palette.primary },
     pendingAction: {
         minHeight: 72,
@@ -938,10 +939,10 @@ const styles = StyleSheet.create({
         paddingHorizontal: Spacing.lg,
         paddingVertical: Spacing.md,
         borderTopWidth: 1,
-        borderTopColor: '#F6D1B7',
+        borderTopColor: Palette.line,
         backgroundColor: palette.warningSoft,
     },
-    pendingActionIcon: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFE1CC' },
+    pendingActionIcon: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: Palette.orangeSoft },
     pendingActionCopy: { flex: 1, paddingHorizontal: Spacing.md },
     pendingActionTitle: { fontSize: 13, lineHeight: 17, fontWeight: '800', color: palette.text },
     pendingActionDescription: { marginTop: 2, fontSize: 11, lineHeight: 15, color: palette.muted },
@@ -953,16 +954,16 @@ const styles = StyleSheet.create({
         paddingHorizontal: Spacing.lg,
         paddingVertical: Spacing.sm,
         borderTopWidth: 1,
-        borderTopColor: '#F6D58A',
-        backgroundColor: '#FFF8E8',
+        borderTopColor: Palette.line,
+        backgroundColor: Palette.orangeSoft,
     },
-    locationWarningText: { flex: 1, fontSize: 12, lineHeight: 16, fontWeight: '700', color: '#7A4308' },
+    locationWarningText: { flex: 1, fontSize: 12, lineHeight: 16, fontWeight: '700', color: Palette.orangeDarker },
     eventActions: { minHeight: 68, flexDirection: 'row', alignItems: 'center', gap: 6, padding: Spacing.md, borderTopWidth: 1, borderTopColor: palette.border },
-    cardAction: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 10, borderRadius: BorderRadius.md, backgroundColor: '#F3F4F6' },
+    cardAction: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 10, borderRadius: BorderRadius.md, backgroundColor: Palette.track },
     cardActionPrimary: { flex: 1, backgroundColor: palette.primary },
     cardActionText: { fontSize: 12, fontWeight: '800', color: palette.text },
     cardActionPrimaryText: { fontSize: 12, fontWeight: '800', color: '#FFFFFF' },
-    deleteAction: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: BorderRadius.md, backgroundColor: '#FFF0EE' },
+    deleteAction: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: BorderRadius.md, backgroundColor: Palette.dangerSoft },
     draftCard: {
         marginBottom: Spacing.lg,
         padding: Spacing.lg,
@@ -976,17 +977,17 @@ const styles = StyleSheet.create({
     draftBadgeText: { fontSize: 9, letterSpacing: 0.5, fontWeight: '800', color: palette.warning },
     draftSavedAt: { flexShrink: 1, fontSize: 10, color: palette.muted },
     draftBody: { flexDirection: 'row', alignItems: 'center', marginTop: Spacing.md },
-    draftImage: { width: 82, height: 82, borderRadius: BorderRadius.lg, backgroundColor: '#ECEEF1' },
-    draftImageFallback: { width: 82, height: 82, alignItems: 'center', justifyContent: 'center', borderRadius: BorderRadius.lg, backgroundColor: '#F0ECE8' },
+    draftImage: { width: 82, height: 82, borderRadius: BorderRadius.lg, backgroundColor: Palette.track },
+    draftImageFallback: { width: 82, height: 82, alignItems: 'center', justifyContent: 'center', borderRadius: BorderRadius.lg, backgroundColor: Palette.track },
     draftCopy: { flex: 1, minWidth: 0, paddingLeft: Spacing.md },
     draftTitle: { fontSize: 17, lineHeight: 22, fontWeight: '800', color: palette.text },
     draftProgressLabel: { marginTop: 8, fontSize: 11, fontWeight: '700', color: palette.muted },
-    draftProgressTrack: { height: 5, overflow: 'hidden', marginTop: 6, borderRadius: 3, backgroundColor: '#E9E2DC' },
+    draftProgressTrack: { height: 5, overflow: 'hidden', marginTop: 6, borderRadius: 3, backgroundColor: Palette.track },
     draftProgressFill: { height: '100%', borderRadius: 3, backgroundColor: palette.primary },
     draftActions: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, marginTop: Spacing.lg },
     continueButton: { flex: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: Spacing.sm, borderRadius: BorderRadius.md, backgroundColor: palette.primary },
     continueButtonText: { fontSize: 13, fontWeight: '800', color: '#FFFFFF' },
-    deleteDraftButton: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: BorderRadius.md, backgroundColor: '#FFF0EE' },
+    deleteDraftButton: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: BorderRadius.md, backgroundColor: Palette.dangerSoft },
     loadingState: { minHeight: 260, alignItems: 'center', justifyContent: 'center', paddingHorizontal: Spacing.xxl },
     loadingTitle: { marginTop: Spacing.lg, fontSize: 16, fontWeight: '800', color: palette.text },
     loadingDescription: { marginTop: Spacing.xs, textAlign: 'center', fontSize: 13, lineHeight: 18, color: palette.muted },

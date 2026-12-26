@@ -17,7 +17,11 @@ import {
 } from 'react-native';
 import { KeyboardAwareScrollView } from '@/components/ui/KeyboardAwareScrollView';
 import { friendlyErrorMessage } from '@/shared/lib/errorMessages';
-import { billingProfileSchema, firstError, validateForm } from '@/shared/lib/validation';
+import { billingProfileSchema, validateForm, type FieldErrors } from '@/shared/lib/validation';
+import { LoadErrorState } from '@/components/ui/LoadErrorState';
+import { notify } from '@/shared/lib/notify';
+
+type BillingField = 'fullName' | 'cpf' | 'email' | 'mobilePhone' | 'postalCode' | 'addressNumber';
 
 export default function PaymentsProfileScreen() {
     const router = useRouter();
@@ -36,6 +40,10 @@ export default function PaymentsProfileScreen() {
     const [postalCode, setPostalCode] = useState('');
     const [addressNumber, setAddressNumber] = useState('');
     const [addressComplement, setAddressComplement] = useState('');
+    const [errors, setErrors] = useState<FieldErrors<Record<BillingField, unknown>>>({});
+    const [loadFailed, setLoadFailed] = useState(false);
+
+    const clearError = (field: BillingField) => setErrors((current) => (current[field] ? { ...current, [field]: undefined } : current));
 
     const loadWallet = useCallback(async () => {
         setLoading(true);
@@ -47,6 +55,7 @@ export default function PaymentsProfileScreen() {
             const profile = billingWallet.profile;
             const session = sessionResult.data.session;
             setWallet(billingWallet);
+            setLoadFailed(false);
             setFullName(profile?.fullName || session?.user.user_metadata?.full_name || '');
             setCpf(formatCpf(profile?.cpfCnpj || ''));
             setEmail(profile?.email || session?.user.email || '');
@@ -55,7 +64,8 @@ export default function PaymentsProfileScreen() {
             setAddressNumber(profile?.addressNumber || '');
             setAddressComplement(profile?.addressComplement || '');
         } catch (error: any) {
-            Alert.alert('Erro', friendlyErrorMessage(error, 'Não foi possível carregar seus pagamentos.'));
+            console.error('[Payments] Falha ao carregar', error?.message);
+            setLoadFailed(true);
         } finally {
             setLoading(false);
         }
@@ -91,9 +101,10 @@ export default function PaymentsProfileScreen() {
             addressNumber,
         });
         if (!validation.success) {
-            Alert.alert('Revise os dados', firstError(validation.errors));
+            setErrors(validation.errors);
             return;
         }
+        setErrors({});
         setSaving(true);
         try {
             await paymentService.saveBillingProfile({
@@ -106,10 +117,10 @@ export default function PaymentsProfileScreen() {
                 addressComplement: addressComplement.trim() || undefined,
             });
             if (mode && continueToCheckout(mode)) return;
-            Alert.alert('Dados salvos', 'Seu perfil de cobrança foi atualizado.');
+            notify.success('Dados de cobrança salvos');
             await loadWallet();
         } catch (error: any) {
-            Alert.alert('Não foi possível salvar', friendlyErrorMessage(error));
+            notify.error('Não foi possível salvar', friendlyErrorMessage(error));
         } finally {
             setSaving(false);
         }
@@ -126,7 +137,7 @@ export default function PaymentsProfileScreen() {
                         await paymentService.deleteCard(cardId);
                         await loadWallet();
                     } catch (error: any) {
-                        Alert.alert('Erro', friendlyErrorMessage(error));
+                        notify.error(friendlyErrorMessage(error));
                     }
                 },
             },
@@ -138,7 +149,7 @@ export default function PaymentsProfileScreen() {
             await paymentService.setDefaultCard(cardId);
             await loadWallet();
         } catch (error: any) {
-            Alert.alert('Erro', friendlyErrorMessage(error));
+            notify.error(friendlyErrorMessage(error));
         }
     };
 
@@ -150,6 +161,17 @@ export default function PaymentsProfileScreen() {
                     <View style={styles.center}>
                         <ActivityIndicator size="large" color={Palette.orange} />
                     </View>
+                </BrandSheet>
+            </View>
+        );
+    }
+
+    if (loadFailed && !wallet) {
+        return (
+            <View style={styles.screen}>
+                <BrandStackHeader eyebrow="FINANCEIRO" title="Pagamentos" />
+                <BrandSheet>
+                    <LoadErrorState title="Não foi possível carregar seus pagamentos" onRetry={() => void loadWallet()} />
                 </BrandSheet>
             </View>
         );
@@ -177,13 +199,14 @@ export default function PaymentsProfileScreen() {
                             </View>
                         </View>
 
-                        <Field label="Nome completo" value={fullName} onChangeText={setFullName} autoCapitalize="words" />
-                        <Field label="CPF" value={cpf} onChangeText={(value) => setCpf(formatCpf(value))} keyboardType="number-pad" />
-                        <Field label="E-mail" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
+                        <Field label="Nome completo" value={fullName} error={errors.fullName} onChangeText={(value) => { setFullName(value); clearError('fullName'); }} autoCapitalize="words" />
+                        <Field label="CPF" value={cpf} error={errors.cpf} onChangeText={(value) => { setCpf(formatCpf(value)); clearError('cpf'); }} keyboardType="number-pad" />
+                        <Field label="E-mail" value={email} error={errors.email} onChangeText={(value) => { setEmail(value); clearError('email'); }} keyboardType="email-address" autoCapitalize="none" />
                         <Field
                             label="Celular"
                             value={mobilePhone}
-                            onChangeText={(value) => setMobilePhone(formatPhone(value))}
+                            error={errors.mobilePhone}
+                            onChangeText={(value) => { setMobilePhone(formatPhone(value)); clearError('mobilePhone'); }}
                             keyboardType="phone-pad"
                         />
 
@@ -196,12 +219,13 @@ export default function PaymentsProfileScreen() {
                                 <Field
                                     label="CEP"
                                     value={postalCode}
-                                    onChangeText={(value) => setPostalCode(formatPostalCode(value))}
+                                    error={errors.postalCode}
+                                    onChangeText={(value) => { setPostalCode(formatPostalCode(value)); clearError('postalCode'); }}
                                     keyboardType="number-pad"
                                 />
                             </View>
                             <View style={styles.numberField}>
-                                <Field label="Número" value={addressNumber} onChangeText={setAddressNumber} keyboardType="number-pad" />
+                                <Field label="Número" value={addressNumber} error={errors.addressNumber} onChangeText={(value) => { setAddressNumber(value); clearError('addressNumber'); }} keyboardType="number-pad" />
                             </View>
                         </View>
                         <Field label="Complemento (opcional)" value={addressComplement} onChangeText={setAddressComplement} />
@@ -281,7 +305,11 @@ export default function PaymentsProfileScreen() {
                             accessibilityRole="button"
                             onPress={() => {
                                 if (!wallet?.cardReady) {
-                                    Alert.alert('Complete o endereço', 'Salve CEP e número antes de adicionar um cartão.');
+                                    setErrors({
+                                        postalCode: onlyDigits(postalCode).length === 8 ? undefined : 'Informe o CEP.',
+                                        addressNumber: addressNumber.trim() ? undefined : 'Informe o número.',
+                                    });
+                                    notify.info('Falta o endereço', 'Preencha CEP e número e salve os dados antes de adicionar um cartão.');
                                     return;
                                 }
                                 router.push('/profile/payments/card' as any);
@@ -302,22 +330,26 @@ export default function PaymentsProfileScreen() {
     );
 }
 
-function Field(props: React.ComponentProps<typeof TextInput> & { label: string }) {
-    const { label, ...inputProps } = props;
+function Field(props: React.ComponentProps<typeof TextInput> & { label: string; error?: string }) {
+    const { label, error, ...inputProps } = props;
     return (
         <View style={styles.fieldBlock}>
             <Text style={styles.label}>{label}</Text>
             <TextInput
                 {...inputProps}
-                style={styles.input}
-                placeholderTextColor={Palette.subtle}
+                style={[styles.input, error ? styles.inputError : null]}
+                accessibilityLabel={label}
+                placeholderTextColor={Palette.placeholder}
                 selectionColor={Palette.orange}
             />
+            {error ? <Text style={styles.errorText} accessibilityRole="alert">{error}</Text> : null}
         </View>
     );
 }
 
 const styles = StyleSheet.create({
+    inputError: { borderColor: Palette.danger },
+    errorText: { marginTop: 6, fontSize: 13, color: Palette.danger },
     screen: { flex: 1, backgroundColor: Palette.paper },
     center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
     content: { padding: Spacing.xl, paddingBottom: 44, gap: Spacing.lg },
@@ -343,7 +375,7 @@ const styles = StyleSheet.create({
     row: { flexDirection: 'row', gap: Spacing.md },
     postalField: { flex: 1.25 },
     numberField: { flex: 0.75 },
-    primaryButton: { minHeight: 52, borderRadius: BorderRadius.full, backgroundColor: Palette.orange, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 6 },
+    primaryButton: { minHeight: 52, borderRadius: BorderRadius.full, backgroundColor: Palette.orangeDeep, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 6 },
     buttonDisabled: { opacity: 0.6 },
     primaryButtonText: { color: '#FFFFFF', fontSize: 16, fontWeight: '800' },
     cardRow: { minHeight: 72, flexDirection: 'row', alignItems: 'center', gap: 11, borderBottomWidth: 1, borderBottomColor: Palette.lineSoft },

@@ -7,7 +7,6 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import {
     ActivityIndicator,
-    Alert,
     StyleSheet,
     Switch,
     Text,
@@ -17,7 +16,11 @@ import {
 } from 'react-native';
 import { KeyboardAwareScrollView } from '@/components/ui/KeyboardAwareScrollView';
 import { friendlyErrorMessage } from '@/shared/lib/errorMessages';
-import { cardSchema, firstError, validateForm } from '@/shared/lib/validation';
+import { cardSchema, validateForm, type FieldErrors } from '@/shared/lib/validation';
+import { InlineNotice } from '@/components/ui/InlineNotice';
+import { notify } from '@/shared/lib/notify';
+
+type CardField = 'holderName' | 'number' | 'expiryMonth' | 'expiryYear' | 'ccv';
 
 export default function AddPaymentCardScreen() {
     const router = useRouter();
@@ -30,30 +33,35 @@ export default function AddPaymentCardScreen() {
     const [expiryYear, setExpiryYear] = useState('');
     const [ccv, setCcv] = useState('');
     const [isDefault, setIsDefault] = useState(true);
+    const [formError, setFormError] = useState<string | null>(null);
+    const [errors, setErrors] = useState<FieldErrors<Record<CardField, unknown>>>({});
+
+    const clearError = (field: CardField) => setErrors((current) => (current[field] ? { ...current, [field]: undefined } : current));
 
     useEffect(() => {
         paymentService.getWallet()
             .then((wallet) => {
                 if (!wallet.cardReady) {
-                    Alert.alert('Complete seus dados', 'Informe CEP e número antes de cadastrar um cartão.', [
-                        { text: 'Continuar', onPress: () => router.dismissTo('/profile/payments' as any) },
-                    ]);
+                    router.dismissTo('/profile/payments' as any);
+                    notify.info('Falta o endereço', 'Preencha CEP e número e salve os dados antes de adicionar um cartão.');
                 }
             })
-            .catch((error) => Alert.alert('Erro', friendlyErrorMessage(error)))
+            .catch((error) => notify.error(friendlyErrorMessage(error)))
             .finally(() => setCheckingProfile(false));
     }, [router]);
 
     const saveCard = async () => {
         const validation = validateForm(cardSchema(), { holderName, number, expiryMonth, expiryYear, ccv });
         if (!validation.success) {
-            Alert.alert('Revise o cartão', firstError(validation.errors));
+            setErrors(validation.errors);
             return;
         }
         const month = Number(expiryMonth);
         let year = Number(expiryYear);
         if (expiryYear.length === 2) year += 2000;
 
+        setErrors({});
+        setFormError(null);
         setSaving(true);
         try {
             await paymentService.addCard({
@@ -77,13 +85,12 @@ export default function AddPaymentCardScreen() {
                 } as any);
                 return;
             }
-            Alert.alert('Cartão adicionado', 'O cartão já pode ser usado nos pagamentos.', [
-                { text: 'OK', onPress: () => router.dismissTo('/profile/payments' as any) },
-            ]);
+            router.dismissTo('/profile/payments' as any);
+            notify.success('Cartão adicionado', 'Ele já pode ser usado nos pagamentos.');
         } catch (error: any) {
             setNumber('');
             setCcv('');
-            Alert.alert('Não foi possível cadastrar', friendlyErrorMessage(error));
+            setFormError(friendlyErrorMessage(error, 'Não foi possível cadastrar o cartão. Confira os dados e tente novamente.'));
         } finally {
             setSaving(false);
         }
@@ -124,11 +131,12 @@ export default function AddPaymentCardScreen() {
                             </View>
                         </View>
 
-                        <Field label="Nome impresso no cartão" value={holderName} onChangeText={setHolderName} autoCapitalize="characters" />
+                        <Field label="Nome impresso no cartão" value={holderName} error={errors.holderName} onChangeText={(value) => { setHolderName(value); clearError('holderName'); }} autoCapitalize="characters" />
                         <Field
                             label="Número do cartão"
                             value={number}
-                            onChangeText={(value) => setNumber(formatCardNumber(value))}
+                            error={errors.number}
+                            onChangeText={(value) => { setNumber(formatCardNumber(value)); clearError('number'); }}
                             keyboardType="number-pad"
                             textContentType="creditCardNumber"
                         />
@@ -138,7 +146,8 @@ export default function AddPaymentCardScreen() {
                                 <Field
                                     label="Mês"
                                     value={expiryMonth}
-                                    onChangeText={(value) => setExpiryMonth(onlyDigits(value).slice(0, 2))}
+                                    invalid={!!errors.expiryMonth}
+                                    onChangeText={(value) => { setExpiryMonth(onlyDigits(value).slice(0, 2)); clearError('expiryMonth'); }}
                                     keyboardType="number-pad"
                                     placeholder="MM"
                                 />
@@ -147,7 +156,8 @@ export default function AddPaymentCardScreen() {
                                 <Field
                                     label="Ano"
                                     value={expiryYear}
-                                    onChangeText={(value) => setExpiryYear(onlyDigits(value).slice(0, 4))}
+                                    invalid={!!errors.expiryYear}
+                                    onChangeText={(value) => { setExpiryYear(onlyDigits(value).slice(0, 4)); clearError('expiryYear'); }}
                                     keyboardType="number-pad"
                                     placeholder="AAAA"
                                 />
@@ -156,13 +166,18 @@ export default function AddPaymentCardScreen() {
                                 <Field
                                     label="CVV"
                                     value={ccv}
-                                    onChangeText={(value) => setCcv(onlyDigits(value).slice(0, 4))}
+                                    invalid={!!errors.ccv}
+                                    onChangeText={(value) => { setCcv(onlyDigits(value).slice(0, 4)); clearError('ccv'); }}
                                     keyboardType="number-pad"
                                     secureTextEntry
                                     placeholder="***"
                                 />
                             </View>
                         </View>
+
+                        {[errors.expiryMonth, errors.expiryYear, errors.ccv].filter(Boolean).map((message) => (
+                            <Text key={message} style={styles.errorText} accessibilityRole="alert">{message}</Text>
+                        ))}
 
                         <View style={styles.defaultRow}>
                             <View style={styles.flexText}>
@@ -172,12 +187,14 @@ export default function AddPaymentCardScreen() {
                             <Switch
                                 value={isDefault}
                                 onValueChange={setIsDefault}
-                                trackColor={{ false: Palette.track, true: Palette.orange }}
+                                trackColor={{ false: Palette.track, true: Palette.orangeDeep }}
                                 thumbColor={Palette.surface}
                                 accessibilityLabel="Usar como cartão padrão"
                             />
                         </View>
                     </View>
+
+                    <InlineNotice message={formError} />
 
                     <TouchableOpacity
                         style={[styles.primaryButton, saving && styles.buttonDisabled]}
@@ -207,22 +224,26 @@ export default function AddPaymentCardScreen() {
     );
 }
 
-function Field(props: React.ComponentProps<typeof TextInput> & { label: string }) {
-    const { label, ...inputProps } = props;
+function Field(props: React.ComponentProps<typeof TextInput> & { label: string; error?: string; invalid?: boolean }) {
+    const { label, error, invalid, ...inputProps } = props;
     return (
         <View style={styles.fieldBlock}>
             <Text style={styles.label}>{label}</Text>
             <TextInput
                 {...inputProps}
-                style={styles.input}
-                placeholderTextColor={Palette.subtle}
+                style={[styles.input, (error || invalid) ? styles.inputError : null]}
+                accessibilityLabel={label}
+                placeholderTextColor={Palette.placeholder}
                 selectionColor={Palette.orange}
             />
+            {error ? <Text style={styles.errorText} accessibilityRole="alert">{error}</Text> : null}
         </View>
     );
 }
 
 const styles = StyleSheet.create({
+    inputError: { borderColor: Palette.danger },
+    errorText: { marginTop: 6, fontSize: 13, color: Palette.danger },
     screen: { flex: 1, backgroundColor: Palette.paper },
     center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
     content: { padding: Spacing.xl, paddingBottom: 44 },
@@ -246,7 +267,7 @@ const styles = StyleSheet.create({
     flexText: { flex: 1 },
     defaultTitle: { fontSize: 15, fontWeight: '800', color: Palette.ink },
     defaultSubtitle: { fontSize: 13, color: Palette.inkSoft, lineHeight: 18, marginTop: 2 },
-    primaryButton: { minHeight: 52, borderRadius: BorderRadius.full, backgroundColor: Palette.orange, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: Spacing.xl },
+    primaryButton: { minHeight: 52, borderRadius: BorderRadius.full, backgroundColor: Palette.orangeDeep, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: Spacing.xl },
     buttonDisabled: { opacity: 0.6 },
     primaryButtonText: { color: '#FFFFFF', fontSize: 16, fontWeight: '800' },
     securityRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 9, backgroundColor: Palette.greenSoft, borderRadius: BorderRadius.lg, padding: 14, marginTop: Spacing.xl },

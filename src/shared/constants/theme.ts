@@ -16,7 +16,7 @@ export const Colors = {
         tabIconDefault: '#7A655B',
         tabIconSelected: tintColorLight,
         primary: '#FF8C42',
-        primaryDeep: '#C94E16',
+        primaryDeep: '#BD4812',
         secondary: '#FFEFE3',
         border: '#EFE3DA',
         borderStrong: '#E3D3C7',
@@ -112,11 +112,12 @@ export const BorderRadius = {
 
 /**
  * Wellcome brand tokens. Orange is reserved for actions and highlights;
+ * white text needs `orangeDeep` behind it, because over `orange` it is hard to read.
  * ink and paper carry the content so the brand color keeps its weight.
  */
 export const Palette = {
     orange: '#FF8C42',
-    orangeDeep: '#C94E16',
+    orangeDeep: '#BD4812',
     orangeDarker: '#9A3A0E',
     orangeSoft: '#FFEFE3',
     orangeOnBrand: '#FFF3EA',
@@ -124,6 +125,7 @@ export const Palette = {
     inkSoft: '#5E4A41',
     muted: '#7A655B',
     subtle: '#B9A69B',
+    placeholder: '#806B60',
     paper: '#FFF8F3',
     surface: '#FFFFFF',
     track: '#F3E7DE',
@@ -134,6 +136,7 @@ export const Palette = {
     green: '#1F6D5D',
     greenSoft: '#E6F2EF',
     danger: '#B42318',
+    dangerSoft: '#FDF0EE',
     dangerLine: '#F3D0CC',
     star: '#FFB547',
     scrim: 'rgba(40,25,20,0.72)',

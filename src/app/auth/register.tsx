@@ -3,13 +3,13 @@ import { AppleSignInButton } from '@/features/auth/AppleSignInButton';
 import { signInWithGoogle } from '@/features/auth/signInWithGoogle';
 import { supabase } from '@/shared/lib/supabase';
 import { AppIcon as Ionicons } from '@/components/ui/icon';
+import { InlineNotice } from '@/components/ui/InlineNotice';
 import { GoogleLogo } from '@/components/ui/GoogleLogo';
 import { makeRedirectUri } from 'expo-auth-session';
 import { Link, useRouter } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import React, { useState } from 'react';
 import {
-    Alert,
     StyleSheet,
     Text,
     TextInput,
@@ -21,6 +21,7 @@ import { BrandSheet, BrandStackHeader } from '@/components/ui/wellcome';
 import { BorderRadius, Palette, Spacing } from '@/shared/constants/theme';
 import { friendlyErrorMessage } from '@/shared/lib/errorMessages';
 import { FieldErrors, registerSchema, validateForm } from '@/shared/lib/validation';
+import { notify } from '@/shared/lib/notify';
 
 type RegisterField = 'name' | 'email' | 'phoneNumber' | 'password' | 'confirmPassword' | 'acceptedTerms';
 
@@ -39,6 +40,7 @@ export default function RegisterScreen() {
     const [showPassword, setShowPassword] = useState(false);
     const [showConfirmPassword, setShowConfirmPassword] = useState(false);
     const [acceptedTerms, setAcceptedTerms] = useState(false);
+    const [formError, setFormError] = useState<string | null>(null);
     const [errors, setErrors] = useState<FieldErrors<Record<RegisterField, unknown>>>({});
 
     function clearError(field: RegisterField) {
@@ -46,6 +48,7 @@ export default function RegisterScreen() {
     }
 
     async function signUpWithEmail() {
+        setFormError(null);
         const validation = validateForm(registerSchema, {
             name,
             email,
@@ -71,26 +74,27 @@ export default function RegisterScreen() {
                     refresh_token: data.session.refresh_token,
                 });
                 if (error) {
-                    Alert.alert('Sucesso', 'Cadastro realizado! Faça login para continuar.');
+                    notify.success('Cadastro realizado', 'Entre com seu e-mail e senha para continuar.');
                     router.dismissTo('/auth/login');
                 }
             } else {
-                Alert.alert('Sucesso', 'Verifique seu e-mail para confirmar o cadastro!');
+                notify.success('Falta confirmar seu e-mail', 'Abra o link que enviamos para concluir o cadastro.');
                 router.dismissTo('/auth/login');
             }
 
         } catch (error) {
-            Alert.alert('Não foi possível criar sua conta', friendlyErrorMessage(error, 'Confira os dados informados e tente novamente.'));
+            setFormError(friendlyErrorMessage(error, 'Não foi possível criar sua conta. Confira os dados e tente novamente.'));
         }
         setLoading(false);
     }
 
     async function handleGoogleSignIn() {
         if (!acceptedTerms) {
-            Alert.alert('Aceite necessário', 'Leia e aceite os Termos de Uso e a Política de Privacidade para continuar.');
+            setErrors((current) => ({ ...current, acceptedTerms: 'Leia e aceite os Termos de Uso e a Política de Privacidade.' }));
             return;
         }
 
+        setFormError(null);
         setLoading(true);
         try {
             const redirectUri = makeRedirectUri({
@@ -108,7 +112,7 @@ export default function RegisterScreen() {
                 if (error) throw error;
             }
         } catch (error) {
-            Alert.alert('Não foi possível entrar com o Google', friendlyErrorMessage(error));
+            setFormError(friendlyErrorMessage(error, 'Não foi possível entrar com o Google. Tente novamente.'));
         } finally {
             setLoading(false);
         }
@@ -130,7 +134,7 @@ export default function RegisterScreen() {
                 <BrandSheet>
                     <View style={styles.content}>
                         <View style={styles.titleContainer}>
-                            <Text style={styles.mainTitle}>Seja bem-vindo(a) à WellCome!</Text>
+                            <Text style={styles.mainTitle}>Seja bem-vindo(a) ao Wellcome!</Text>
                             <Text style={styles.subtitle}>
                                 Crie ou participe de experiências gastronômicas e compartilhe bons momentos à mesa.
                             </Text>
@@ -142,7 +146,7 @@ export default function RegisterScreen() {
                                 <TextInput
                                     style={[styles.input, errors.name && styles.inputError]}
                                     placeholder="Seu nome"
-                                    placeholderTextColor={Palette.subtle}
+                                    placeholderTextColor={Palette.placeholder}
                                     value={name}
                                     onChangeText={(value) => {
                                         setName(value);
@@ -151,7 +155,7 @@ export default function RegisterScreen() {
                                     autoComplete="name"
                                     accessibilityLabel="Nome completo"
                                 />
-                                {errors.name && <Text style={styles.errorText}>{errors.name}</Text>}
+                                {errors.name && <Text style={styles.errorText} accessibilityRole="alert">{errors.name}</Text>}
                             </View>
 
                             <View style={styles.inputGroup}>
@@ -159,7 +163,7 @@ export default function RegisterScreen() {
                                 <TextInput
                                     style={[styles.input, errors.email && styles.inputError]}
                                     placeholder="email@email.com"
-                                    placeholderTextColor={Palette.subtle}
+                                    placeholderTextColor={Palette.placeholder}
                                     value={email}
                                     onChangeText={(value) => {
                                         setEmail(value);
@@ -170,7 +174,7 @@ export default function RegisterScreen() {
                                     keyboardType="email-address"
                                     accessibilityLabel="E-mail"
                                 />
-                                {errors.email && <Text style={styles.errorText}>{errors.email}</Text>}
+                                {errors.email && <Text style={styles.errorText} accessibilityRole="alert">{errors.email}</Text>}
                             </View>
 
                             <View style={styles.inputGroup}>
@@ -178,7 +182,7 @@ export default function RegisterScreen() {
                                 <TextInput
                                     style={[styles.input, errors.phoneNumber && styles.inputError]}
                                     placeholder="(11) 99999-9999"
-                                    placeholderTextColor={Palette.subtle}
+                                    placeholderTextColor={Palette.placeholder}
                                     value={phoneNumber}
                                     onChangeText={(value) => {
                                         setPhoneNumber(value);
@@ -187,7 +191,7 @@ export default function RegisterScreen() {
                                     keyboardType="phone-pad"
                                     accessibilityLabel="WhatsApp / Telefone"
                                 />
-                                {errors.phoneNumber && <Text style={styles.errorText}>{errors.phoneNumber}</Text>}
+                                {errors.phoneNumber && <Text style={styles.errorText} accessibilityRole="alert">{errors.phoneNumber}</Text>}
                             </View>
 
                             <View style={styles.inputGroup}>
@@ -196,7 +200,7 @@ export default function RegisterScreen() {
                                     <TextInput
                                         style={styles.passwordInput}
                                         placeholder=""
-                                        placeholderTextColor={Palette.subtle}
+                                        placeholderTextColor={Palette.placeholder}
                                         value={password}
                                         onChangeText={(value) => {
                                             setPassword(value);
@@ -218,7 +222,7 @@ export default function RegisterScreen() {
                                         />
                                     </TouchableOpacity>
                                 </View>
-                                {errors.password && <Text style={styles.errorText}>{errors.password}</Text>}
+                                {errors.password && <Text style={styles.errorText} accessibilityRole="alert">{errors.password}</Text>}
                             </View>
 
                             <View style={styles.inputGroup}>
@@ -227,7 +231,7 @@ export default function RegisterScreen() {
                                     <TextInput
                                         style={styles.passwordInput}
                                         placeholder=""
-                                        placeholderTextColor={Palette.subtle}
+                                        placeholderTextColor={Palette.placeholder}
                                         value={confirmPassword}
                                         onChangeText={(value) => {
                                             setConfirmPassword(value);
@@ -249,13 +253,16 @@ export default function RegisterScreen() {
                                         />
                                     </TouchableOpacity>
                                 </View>
-                                {errors.confirmPassword && <Text style={styles.errorText}>{errors.confirmPassword}</Text>}
+                                {errors.confirmPassword && <Text style={styles.errorText} accessibilityRole="alert">{errors.confirmPassword}</Text>}
                             </View>
 
                             <View style={styles.termsContainer}>
                                 <TouchableOpacity
                                     style={styles.checkboxTouchTarget}
-                                    onPress={() => setAcceptedTerms((current) => !current)}
+                                    onPress={() => {
+                                        setAcceptedTerms((current) => !current);
+                                        clearError('acceptedTerms');
+                                    }}
                                     accessibilityRole="checkbox"
                                     accessibilityLabel="Tenho 18 anos ou mais e aceito os Termos de Uso e a Política de Privacidade"
                                     accessibilityState={{ checked: acceptedTerms }}
@@ -286,12 +293,15 @@ export default function RegisterScreen() {
                                 </View>
                             </View>
 
+                            {errors.acceptedTerms && <Text style={[styles.errorText, styles.termsError]} accessibilityRole="alert">{errors.acceptedTerms}</Text>}
+                            <InlineNotice message={formError} />
+
                             <TouchableOpacity
-                                style={[styles.registerButton, (!acceptedTerms || loading) && styles.buttonDisabled]}
+                                style={[styles.registerButton, loading && styles.buttonDisabled]}
                                 onPress={signUpWithEmail}
-                                disabled={loading || !acceptedTerms}
+                                disabled={loading}
                                 accessibilityRole="button"
-                                accessibilityState={{ disabled: loading || !acceptedTerms, busy: loading }}
+                                accessibilityState={{ disabled: loading, busy: loading }}
                             >
                                 <Text style={styles.registerButtonText}>
                                     {loading ? 'Criando...' : 'Criar cadastro'}
@@ -307,11 +317,11 @@ export default function RegisterScreen() {
                             <AppleSignInButton disabled={loading || !acceptedTerms} />
 
                             <TouchableOpacity
-                                style={[styles.socialButton, (!acceptedTerms || loading) && styles.buttonDisabled]}
+                                style={[styles.socialButton, loading && styles.buttonDisabled]}
                                 onPress={handleGoogleSignIn}
-                                disabled={loading || !acceptedTerms}
+                                disabled={loading}
                                 accessibilityRole="button"
-                                accessibilityState={{ disabled: loading || !acceptedTerms }}
+                                accessibilityState={{ disabled: loading }}
                             >
                                 <GoogleLogo size={20} />
                                 <Text style={styles.socialButtonText}>Cadastrar com Google</Text>
@@ -334,6 +344,7 @@ export default function RegisterScreen() {
 }
 
 const styles = StyleSheet.create({
+    termsError: { marginBottom: Spacing.lg },
     screen: {
         flex: 1,
         backgroundColor: Palette.paper,
@@ -428,7 +439,7 @@ const styles = StyleSheet.create({
     },
     registerButton: {
         minHeight: 52,
-        backgroundColor: Palette.orange,
+        backgroundColor: Palette.orangeDeep,
         borderRadius: BorderRadius.full,
         alignItems: 'center',
         justifyContent: 'center',
@@ -462,8 +473,8 @@ const styles = StyleSheet.create({
         marginLeft: -10,
     },
     checkboxChecked: {
-        borderColor: Palette.orange,
-        backgroundColor: Palette.orange,
+        borderColor: Palette.orangeDeep,
+        backgroundColor: Palette.orangeDeep,
     },
     termsCopy: {
         flex: 1,

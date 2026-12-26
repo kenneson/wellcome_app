@@ -8,7 +8,6 @@ import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useState } from 'react';
 import {
     ActivityIndicator,
-    Alert,
     Animated,
     StyleSheet,
     Text,
@@ -19,14 +18,16 @@ import {
 import { KeyboardAwareScrollView } from '@/components/ui/KeyboardAwareScrollView';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BrandHeader, BrandSheet } from '@/components/ui/wellcome';
-import { LocationAutocomplete } from '@/components/ui/LocationAutocomplete';
+import { CityPicker } from '@/components/ui/CityPicker';
+import { rememberFeedCity } from '@/shared/lib/feedCity';
 import { BorderRadius, Elevation, Palette, Spacing } from '@/shared/constants/theme';
 import { friendlyErrorMessage } from '@/shared/lib/errorMessages';
-import { firstError, onboardingSteps, validateForm } from '@/shared/lib/validation';
+import { onboardingSteps, validateForm } from '@/shared/lib/validation';
+import { InlineNotice } from '@/components/ui/InlineNotice';
 
 const STEPS = [
-    { id: 0, title: 'Bem-vindo', icon: 'hand-left' },
-    { id: 1, title: 'Seu Nome', icon: 'person' },
+    { id: 0, title: 'Boas-vindas', icon: 'hand-left' },
+    { id: 1, title: 'Seu nome', icon: 'person' },
     { id: 2, title: 'Sobre você', icon: 'briefcase' },
     { id: 3, title: 'Localização', icon: 'location' },
 ];
@@ -39,6 +40,8 @@ export default function WelcomeScreen() {
     const [confirmed, setConfirmed] = useState(false);
     const [loading, setLoading] = useState(false);
     const [showCityModal, setShowCityModal] = useState(false);
+    const [errors, setErrors] = useState<Record<string, string | undefined>>({});
+    const [formError, setFormError] = useState<string | null>(null);
     const [fadeAnim] = useState(new Animated.Value(1));
 
     // User data from Google Auth
@@ -81,6 +84,7 @@ export default function WelcomeScreen() {
 
     const updateForm = (key: string, value: string) => {
         setFormData(prev => ({ ...prev, [key]: value }));
+        setErrors(prev => (prev[key] ? { ...prev, [key]: undefined } : prev));
     };
 
     const animateTransition = (nextStep: number) => {
@@ -92,23 +96,24 @@ export default function WelcomeScreen() {
     };
 
     const handleNext = () => {
+        setFormError(null);
         if (step === 0) {
             if (!confirmed) {
-                Alert.alert('Falta um passo', 'Confirme sua idade e aceite os documentos para continuar.');
+                setFormError('Confirme sua idade e aceite os documentos para continuar.');
                 return;
             }
             animateTransition(1);
         } else if (step === 1) {
             const validation = validateForm(onboardingSteps.identity, formData);
             if (!validation.success) {
-                Alert.alert('Atenção', firstError(validation.errors));
+                setErrors(validation.errors);
                 return;
             }
             animateTransition(2);
         } else if (step === 2) {
             const validation = validateForm(onboardingSteps.occupation, formData);
             if (!validation.success) {
-                Alert.alert('Atenção', firstError(validation.errors));
+                setErrors(validation.errors);
                 return;
             }
             animateTransition(3);
@@ -126,7 +131,7 @@ export default function WelcomeScreen() {
     const handleSubmit = async () => {
         const validation = validateForm(onboardingSteps.location, formData);
         if (!validation.success) {
-            Alert.alert('Atenção', firstError(validation.errors));
+            setErrors(validation.errors);
             return;
         }
 
@@ -134,7 +139,7 @@ export default function WelcomeScreen() {
         try {
             const { data: { session } } = await supabase.auth.getSession();
             if (!session) {
-                Alert.alert('Erro', 'Sessão expirada. Por favor, faça login novamente.');
+                setFormError('Sua sessão expirou. Entre novamente para continuar.');
                 return;
             }
 
@@ -154,7 +159,7 @@ export default function WelcomeScreen() {
             // Layout will automatically redirect to (tabs) once isProfileComplete becomes true
         } catch (error: any) {
             console.error('Profile save error:', error);
-            Alert.alert('Erro ao salvar', friendlyErrorMessage(error, 'Não foi possível salvar seu perfil. Tente novamente.'));
+            setFormError(friendlyErrorMessage(error, 'Não foi possível salvar seu perfil. Tente novamente.'));
         } finally {
             setLoading(false);
         }
@@ -195,18 +200,21 @@ export default function WelcomeScreen() {
                 </View>
             )}
             <Text style={styles.welcomeTitle}>
-                {googleData.suggestedName ? `Olá, ${googleData.suggestedName.split(' ')[0]}! 👋` : 'Olá! 👋'}
+                {googleData.suggestedName ? `Olá, ${googleData.suggestedName.split(' ')[0]}!` : 'Olá!'}
             </Text>
-            <Text style={styles.welcomeSubtitle}>Bem-vindo ao Wellcome</Text>
+            <Text style={styles.welcomeSubtitle}>Boas-vindas ao Wellcome</Text>
             <Text style={styles.welcomeText}>
-                Somos uma comunidade de pessoas reais que adoram compartilhar experiências gastronômicas.
+                Aqui você encontra pessoas que gostam de se reunir em volta da mesa.
             </Text>
             <Text style={styles.welcomeText}>
-                Para começar, precisamos de algumas informações rápidas sobre você. Leva menos de 1 minuto!
+                Para começar, conte um pouco sobre você. Leva menos de 1 minuto.
             </Text>
             <TouchableOpacity
                 style={styles.confirmRow}
-                onPress={() => setConfirmed((current) => !current)}
+                onPress={() => {
+                    setConfirmed((current) => !current);
+                    setFormError(null);
+                }}
                 accessibilityRole="checkbox"
                 accessibilityState={{ checked: confirmed }}
             >
@@ -239,14 +247,16 @@ export default function WelcomeScreen() {
                     <Text style={styles.label}>Seu nome completo</Text>
                 </View>
                 <TextInput
-                    style={styles.input}
-                    placeholder="Ex: João Silva"
-                    placeholderTextColor={Palette.subtle}
+                    style={[styles.input, !!errors.full_name && styles.inputError]}
+                    placeholder="Ex.: João Silva"
+                    accessibilityLabel="Seu nome completo"
+                    placeholderTextColor={Palette.placeholder}
                     value={formData.full_name}
                     onChangeText={(t) => updateForm('full_name', t)}
                     autoCapitalize="words"
                     autoFocus
                 />
+                {!!errors.full_name && <Text style={styles.errorText} accessibilityRole="alert">{errors.full_name}</Text>}
             </View>
 
             <View style={styles.inputGroup}>
@@ -255,13 +265,15 @@ export default function WelcomeScreen() {
                     <Text style={styles.label}>Nome de usuário (único)</Text>
                 </View>
                 <TextInput
-                    style={styles.input}
-                    placeholder="Ex: joaosilva"
-                    placeholderTextColor={Palette.subtle}
+                    style={[styles.input, !!errors.username && styles.inputError]}
+                    placeholder="Ex.: joaosilva"
+                    accessibilityLabel="Nome de usuário"
+                    placeholderTextColor={Palette.placeholder}
                     value={formData.username}
                     onChangeText={(t) => updateForm('username', t.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
                     autoCapitalize="none"
                 />
+                {!!errors.username && <Text style={styles.errorText} accessibilityRole="alert">{errors.username}</Text>}
             </View>
 
             <View style={styles.inputGroup}>
@@ -272,7 +284,8 @@ export default function WelcomeScreen() {
                 <TextInput
                     style={[styles.input, styles.textArea]}
                     placeholder="Conte um pouco sobre você..."
-                    placeholderTextColor={Palette.subtle}
+                    accessibilityLabel="Bio, opcional"
+                    placeholderTextColor={Palette.placeholder}
                     value={formData.bio}
                     onChangeText={(t) => updateForm('bio', t)}
                     multiline
@@ -286,7 +299,7 @@ export default function WelcomeScreen() {
     const renderBioStep = () => (
         <View style={styles.formSection}>
             <Text style={styles.sectionTitle}>O que você faz?</Text>
-            <Text style={styles.sectionSubtitle}>Essas informações ajudam outros membros a te conhecer</Text>
+            <Text style={styles.sectionSubtitle}>Essas informações ajudam outras pessoas a conhecer você</Text>
 
             <View style={styles.inputGroup}>
                 <View style={styles.labelRow}>
@@ -294,13 +307,15 @@ export default function WelcomeScreen() {
                     <Text style={styles.label}>Profissão / Ocupação</Text>
                 </View>
                 <TextInput
-                    style={styles.input}
-                    placeholder="Ex: Designer, Chef, Estudante..."
-                    placeholderTextColor={Palette.subtle}
+                    style={[styles.input, !!errors.occupation && styles.inputError]}
+                    placeholder="Ex.: designer, chef, estudante"
+                    accessibilityLabel="Profissão ou ocupação"
+                    placeholderTextColor={Palette.placeholder}
                     value={formData.occupation}
                     onChangeText={(t) => updateForm('occupation', t)}
                     autoCapitalize="words"
                 />
+                {!!errors.occupation && <Text style={styles.errorText} accessibilityRole="alert">{errors.occupation}</Text>}
             </View>
 
             <View style={styles.inputGroup}>
@@ -310,8 +325,9 @@ export default function WelcomeScreen() {
                 </View>
                 <TextInput
                     style={[styles.input, styles.textArea]}
-                    placeholder="Ex: Conhecer pessoas, novas experiências gastronômicas..."
-                    placeholderTextColor={Palette.subtle}
+                    placeholder="Ex.: conhecer pessoas e provar comidas novas"
+                    accessibilityLabel="O que você busca aqui, opcional"
+                    placeholderTextColor={Palette.placeholder}
                     value={formData.looking_for}
                     onChangeText={(t) => updateForm('looking_for', t)}
                     multiline
@@ -325,24 +341,25 @@ export default function WelcomeScreen() {
     const renderLocationStep = () => (
         <View style={styles.formSection}>
             <Text style={styles.sectionTitle}>Onde você está?</Text>
-            <Text style={styles.sectionSubtitle}>Isso nos ajuda a mostrar eventos perto de você</Text>
+            <Text style={styles.sectionSubtitle}>Assim mostramos eventos perto de você</Text>
 
             <View style={styles.inputGroup}>
                 <View style={styles.labelRow}>
                     <Ionicons name="business-outline" size={18} color={Palette.orangeDeep} />
                     <Text style={styles.label}>Cidade</Text>
                 </View>
-                {/* City comes from the IBGE list so it matches what event search uses. */}
+                {/* City comes from the IBGE list bundled with the app so it matches what event search uses. */}
                 <TouchableOpacity
-                    style={styles.input}
+                    style={[styles.input, !!errors.city && styles.inputError]}
                     onPress={() => setShowCityModal(true)}
                     accessibilityRole="button"
                     accessibilityLabel={formData.city ? `Cidade: ${formData.city}. Toque para alterar` : 'Selecionar cidade'}
                 >
-                    <Text style={{ color: formData.city ? Palette.ink : Palette.subtle, fontSize: 16 }}>
+                    <Text style={{ color: formData.city ? Palette.ink : Palette.muted, fontSize: 16 }}>
                         {formData.city || 'Toque para buscar sua cidade'}
                     </Text>
                 </TouchableOpacity>
+                {!!errors.city && <Text style={styles.errorText} accessibilityRole="alert">{errors.city}</Text>}
             </View>
 
             <View style={styles.inputGroup}>
@@ -352,13 +369,15 @@ export default function WelcomeScreen() {
                 </View>
                 {/* ponytail: free text, no reliable nationwide neighbourhood list (IBGE/Geoapify). */}
                 <TextInput
-                    style={styles.input}
-                    placeholder="Ex: Pinheiros"
-                    placeholderTextColor={Palette.subtle}
+                    style={[styles.input, !!errors.neighborhood && styles.inputError]}
+                    placeholder="Ex.: Pinheiros"
+                    accessibilityLabel="Bairro"
+                    placeholderTextColor={Palette.placeholder}
                     value={formData.neighborhood}
                     onChangeText={(t) => updateForm('neighborhood', t)}
                     autoCapitalize="words"
                 />
+                {!!errors.neighborhood && <Text style={styles.errorText} accessibilityRole="alert">{errors.neighborhood}</Text>}
             </View>
         </View>
     );
@@ -366,7 +385,7 @@ export default function WelcomeScreen() {
     return (
         <View style={styles.container}>
             <StatusBar style="light" />
-            <BrandHeader eyebrow="PRIMEIROS PASSOS" title={STEPS[step]?.title ?? 'Bem-vindo'}>
+            <BrandHeader eyebrow="PRIMEIROS PASSOS" title={STEPS[step]?.title ?? 'Boas-vindas'}>
                 {step > 0 && renderProgressIndicator()}
             </BrandHeader>
 
@@ -387,6 +406,7 @@ export default function WelcomeScreen() {
                             {step === 1 && renderNameStep()}
                             {step === 2 && renderBioStep()}
                             {step === 3 && renderLocationStep()}
+                            <InlineNotice message={formError} />
                         </View>
                     </Animated.View>
                 </KeyboardAwareScrollView>
@@ -421,7 +441,7 @@ export default function WelcomeScreen() {
                         ) : (
                             <>
                                 <Text style={styles.nextButtonText}>
-                                    {step === 0 ? 'Vamos começar!' : (step === 3 ? 'Concluir' : 'Continuar')}
+                                    {step === 0 ? 'Começar' : (step === 3 ? 'Concluir' : 'Continuar')}
                                 </Text>
                                 <Ionicons name="arrow-forward" size={20} color="#FFFFFF" />
                             </>
@@ -430,20 +450,22 @@ export default function WelcomeScreen() {
                 </View>
             </BrandSheet>
 
-            <LocationAutocomplete
+            <CityPicker
                 visible={showCityModal}
                 onClose={() => setShowCityModal(false)}
-                onSelectMunicipality={(municipality) => updateForm('city', municipality.name)}
-                type="municipality"
-                asModal
-                value={formData.city}
-                placeholder="Digite sua cidade"
+                onSelect={(city) => {
+                    updateForm('city', city.name);
+                    void rememberFeedCity(city.id);
+                }}
+                selectedName={formData.city}
             />
         </View>
     );
 }
 
 const styles = StyleSheet.create({
+    inputError: { borderColor: Palette.danger },
+    errorText: { marginTop: 6, fontSize: 13, color: Palette.danger },
     confirmRow: {
         flexDirection: 'row',
         alignItems: 'center',
@@ -649,7 +671,7 @@ const styles = StyleSheet.create({
     },
     nextButton: {
         minHeight: 48,
-        backgroundColor: Palette.orange,
+        backgroundColor: Palette.orangeDeep,
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',

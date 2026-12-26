@@ -18,7 +18,7 @@ interface WellcomeButtonProps {
 }
 
 const VARIANTS: Record<WellcomeButtonVariant, { background: string; pressed: string; border: string; text: string }> = {
-  primary: { background: Palette.orange, pressed: Palette.orangeDeep, border: Palette.orange, text: '#FFFFFF' },
+  primary: { background: Palette.orangeDeep, pressed: Palette.orangeDarker, border: Palette.orangeDeep, text: '#FFFFFF' },
   secondary: { background: Palette.blue, pressed: Palette.ink, border: Palette.blue, text: '#FFFFFF' },
   outline: { background: Palette.surface, pressed: Palette.orangeSoft, border: Palette.line, text: Palette.ink },
   ghost: { background: 'transparent', pressed: Palette.track, border: 'transparent', text: Palette.inkSoft },
@@ -60,7 +60,7 @@ export function WellcomeButton({
       ) : icon ? (
         <AppIcon name={icon} size={20} color={visual.text} />
       ) : null}
-      <Text style={[styles.label, { color: visual.text }]} numberOfLines={1}>{label}</Text>
+      <Text style={[styles.label, { color: visual.text }]} numberOfLines={2}>{label}</Text>
     </Pressable>
   );
 }
@@ -85,5 +85,7 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 15,
     fontWeight: '800',
+    flexShrink: 1,
+    textAlign: 'center',
   },
 });

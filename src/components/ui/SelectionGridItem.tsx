@@ -39,12 +39,12 @@ export function SelectionGridItem({ label, selected, onPress }: SelectionGridIte
                     cut off the rest of the scroll view below the grid. */}
                 <View
                     className={`w-full h-[72px] items-center justify-center p-2 rounded-2xl border ${selected
-                        ? 'bg-orange-50 border-[#FF8C42]'
-                        : 'bg-white border-gray-200'
+                        ? 'bg-[#FFEFE3] border-[#BD4812]'
+                        : 'bg-white border-[#EFE3DA]'
                         }`}
                 >
                     <Text
-                        className={`text-[12px] font-bold text-center leading-4 ${selected ? 'text-orange-700' : 'text-gray-600'}`}
+                        className={`text-[13px] font-bold text-center leading-4 ${selected ? 'text-[#9A3A0E]' : 'text-[#5E4A41]'}`}
                     >
                         {label}
                     </Text>

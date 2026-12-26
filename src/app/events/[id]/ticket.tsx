@@ -12,13 +12,14 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import {
     ActivityIndicator,
-    Alert,
     ScrollView,
     StyleSheet,
     Text,
     View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { LoadErrorState } from '@/components/ui/LoadErrorState';
+import { notify } from '@/shared/lib/notify';
 
 // Dynamic import to avoid crashing if react-native-qrcode-svg has issues
 let QRCode: any = null;
@@ -37,7 +38,6 @@ export default function TicketScreen() {
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
-        // eslint-disable-next-line react-hooks/immutability -- function declaration is hoisted
         fetchTicketData();
     }, [id]);
 
@@ -55,7 +55,7 @@ export default function TicketScreen() {
 
             if (!myBooking || myBooking.status !== RegistrationStatus.APPROVED) {
                 await removeTicket(userId, eventId);
-                Alert.alert('Ingresso indisponível', 'Você não possui um ingresso aprovado para este evento.');
+                notify.info('Ingresso indisponível', 'Você ainda não tem um ingresso aprovado para este evento.');
                 router.back();
                 return;
             }
@@ -80,8 +80,7 @@ export default function TicketScreen() {
                 setOffline(true);
                 return;
             }
-            Alert.alert('Não foi possível carregar o ingresso', 'Verifique sua internet e tente novamente.');
-            router.back();
+            // The screen offers to try again.
         } finally {
             setLoading(false);
         }
@@ -101,7 +100,16 @@ export default function TicketScreen() {
         );
     }
 
-    if (!ticket) return null;
+    if (!ticket) {
+        return (
+            <View style={styles.container}>
+                <BrandStackHeader eyebrow="SEU INGRESSO" title="Meu ingresso" backIcon="close" />
+                <BrandSheet>
+                    <LoadErrorState title="Não foi possível carregar o ingresso" onRetry={() => void fetchTicketData()} />
+                </BrandSheet>
+            </View>
+        );
+    }
 
     const qrData = JSON.stringify({
         bookingId: ticket.bookingId,

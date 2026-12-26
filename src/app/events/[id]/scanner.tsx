@@ -322,7 +322,7 @@ const styles = StyleSheet.create({
         marginBottom: Spacing.xxl,
     },
     permissionButton: {
-        backgroundColor: Palette.orange,
+        backgroundColor: Palette.orangeDeep,
         minHeight: 48,
         justifyContent: 'center',
         paddingHorizontal: Spacing.xxxl,
@@ -504,7 +504,7 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'center',
         gap: Spacing.sm,
-        backgroundColor: Palette.orange,
+        backgroundColor: Palette.orangeDeep,
         minHeight: 48,
         paddingHorizontal: Spacing.xxl,
         borderRadius: BorderRadius.full,

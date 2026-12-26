@@ -11,7 +11,6 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
     ActivityIndicator,
-    Alert,
     ScrollView,
     StyleSheet,
     Text,
@@ -21,6 +20,9 @@ import {
 import QRCode from 'react-native-qrcode-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { friendlyErrorMessage } from '@/shared/lib/errorMessages';
+import { LoadErrorState } from '@/components/ui/LoadErrorState';
+import { formatCurrency } from '@/utils/formatters';
+import { notify } from '@/shared/lib/notify';
 
 type PaymentMethod = 'pix' | 'card';
 
@@ -34,6 +36,7 @@ export default function PaymentScreen() {
     const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
     const [pix, setPix] = useState<PixPaymentResult | null>(null);
     const [loading, setLoading] = useState(true);
+    const [loadFailed, setLoadFailed] = useState(false);
     const [processing, setProcessing] = useState(false);
     const [checking, setChecking] = useState(false);
     const [paid, setPaid] = useState(false);
@@ -81,16 +84,13 @@ export default function PaymentScreen() {
             }
             if (showFeedback) {
                 const refused = String(result.providerStatus || '').includes('REFUSED');
-                Alert.alert(
-                    refused ? 'Pagamento recusado' : 'Aguardando pagamento',
-                    refused
+                notify[refused ? 'error' : 'info'](refused ? 'Pagamento recusado' : 'Aguardando pagamento', refused
                         ? 'Revise o cartão ou escolha outro método de pagamento.'
-                        : 'A confirmação ainda não chegou. Tente novamente em alguns instantes.'
-                );
+                        : 'A confirmação ainda não chegou. Tente novamente em alguns instantes.');
             }
         } catch (error: any) {
             if (showFeedback && !String(error.message).includes('not found')) {
-                Alert.alert('Erro', friendlyErrorMessage(error, 'Falha ao consultar o pagamento.'));
+                notify.error(friendlyErrorMessage(error, 'Não foi possível consultar o pagamento. Tente novamente.'));
             }
         } finally {
             if (showFeedback) setChecking(false);
@@ -105,6 +105,7 @@ export default function PaymentScreen() {
     const loadScreen = useCallback(async () => {
         if (!id) return;
         setLoading(true);
+        setLoadFailed(false);
         try {
             const [billingWallet, event] = await Promise.all([
                 paymentService.getWallet(),
@@ -128,7 +129,8 @@ export default function PaymentScreen() {
             });
             await checkPaymentStatus(false);
         } catch (error: any) {
-            Alert.alert('Erro', friendlyErrorMessage(error, 'Não foi possível preparar o pagamento.'));
+            console.error('[Payment] Falha ao preparar', error?.message);
+            setLoadFailed(true);
         } finally {
             setLoading(false);
         }
@@ -181,7 +183,7 @@ export default function PaymentScreen() {
             if (result.paid) await confirmPaymentAndRefreshApproval();
             else startPolling();
         } catch (error: any) {
-            Alert.alert('Não foi possível gerar o Pix', friendlyErrorMessage(error));
+            notify.error('Não foi possível gerar o Pix', friendlyErrorMessage(error));
         } finally {
             setProcessing(false);
         }
@@ -203,10 +205,10 @@ export default function PaymentScreen() {
             if (result.paid) await confirmPaymentAndRefreshApproval();
             else {
                 startPolling();
-                Alert.alert('Pagamento em análise', 'Avisaremos assim que o cartão for confirmado.');
+                notify.info('Pagamento em análise', 'Avisaremos assim que o cartão for confirmado.');
             }
         } catch (error: any) {
-            Alert.alert('Pagamento não aprovado', friendlyErrorMessage(error, 'Tente outro cartão ou pague com Pix.'));
+            notify.error('Pagamento não aprovado', friendlyErrorMessage(error, 'Tente outro cartão ou pague com Pix.'));
         } finally {
             setProcessing(false);
         }
@@ -215,7 +217,7 @@ export default function PaymentScreen() {
     const copyPix = async () => {
         if (!pix?.pixCopyPaste) return;
         await Clipboard.setStringAsync(pix.pixCopyPaste);
-        Alert.alert('Pix copiado', 'Cole o código no aplicativo do seu banco.');
+        notify.success('Pix copiado', 'Cole o código no aplicativo do seu banco.');
     };
 
     const formatRemaining = () => {
@@ -234,7 +236,7 @@ export default function PaymentScreen() {
     );
 
     const backToEvent = () => router.dismissTo(`/events/${id}`);
-    const formattedAmount = amount.toLocaleString('pt-BR', { minimumFractionDigits: 2 });
+    const formattedAmount = formatCurrency(amount);
 
     if (loading) {
         return (
@@ -243,6 +245,14 @@ export default function PaymentScreen() {
                     <ActivityIndicator size="large" color={Palette.orange} />
                     <Text style={styles.mutedText}>Preparando pagamento...</Text>
                 </View>
+            </PaymentShell>
+        );
+    }
+
+    if (loadFailed) {
+        return (
+            <PaymentShell>
+                <LoadErrorState title="Não foi possível preparar o pagamento" onRetry={() => void loadScreen()} />
             </PaymentShell>
         );
     }
@@ -336,7 +346,7 @@ export default function PaymentScreen() {
             >
                 <View style={styles.amountBlock}>
                     <Text style={styles.amountLabel}>VALOR DO INGRESSO</Text>
-                    <Text style={styles.amountValue}>R$ {formattedAmount}</Text>
+                    <Text style={styles.amountValue}>{formattedAmount}</Text>
                 </View>
 
                 {requiresHostApproval && (
@@ -508,7 +518,7 @@ export default function PaymentScreen() {
                                             <Ionicons
                                                 name={selected ? 'radio-button-on' : 'radio-button-off'}
                                                 size={22}
-                                                color={selected ? Palette.orange : Palette.subtle}
+                                                color={selected ? Palette.orangeDeep : Palette.muted}
                                             />
                                         </TouchableOpacity>
                                     );
@@ -529,7 +539,7 @@ export default function PaymentScreen() {
                                     {processing ? <ActivityIndicator color="#FFFFFF" /> : (
                                         <>
                                             <Ionicons name="lock-closed" size={18} color="#FFFFFF" />
-                                            <Text style={styles.primaryButtonText}>Pagar R$ {formattedAmount}</Text>
+                                            <Text style={styles.primaryButtonText}>Pagar {formattedAmount}</Text>
                                         </>
                                     )}
                                 </TouchableOpacity>
@@ -662,7 +672,7 @@ const styles = StyleSheet.create({
     methodSubtitle: { fontSize: 14, lineHeight: 20, color: Palette.inkSoft, marginTop: 3 },
     flexText: { flex: 1 },
     primaryButton: {
-        minHeight: 52, borderRadius: BorderRadius.full, backgroundColor: Palette.orange, flexDirection: 'row',
+        minHeight: 52, borderRadius: BorderRadius.full, backgroundColor: Palette.orangeDeep, flexDirection: 'row',
         alignItems: 'center', justifyContent: 'center', gap: Spacing.sm, paddingHorizontal: Spacing.xxl,
         marginTop: Spacing.xl, alignSelf: 'stretch',
     },

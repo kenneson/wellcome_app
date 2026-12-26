@@ -19,12 +19,16 @@ import {
 import { confirmIdentity } from '@/shared/lib/confirmIdentity';
 import { friendlyErrorMessage } from '@/shared/lib/errorMessages';
 import { resetToLogin } from '@/shared/lib/navigation';
+import { LoadErrorState } from '@/components/ui/LoadErrorState';
+import { formatCurrency } from '@/utils/formatters';
+import { notify } from '@/shared/lib/notify';
 
 const PIX_KEY_TYPE_LABELS: Record<string, string> = {
     CPF: 'CPF',
+    CNPJ: 'CNPJ',
     EMAIL: 'E-mail',
     PHONE: 'Telefone',
-    EVP: 'Chave Aleatória',
+    EVP: 'Chave aleatória',
 };
 
 export default function WalletScreen() {
@@ -37,6 +41,7 @@ export default function WalletScreen() {
     const [pendingBalance, setPendingBalance] = useState(0);
     const [pixKey, setPixKey] = useState<string | null>(null);
     const [pixKeyType, setPixKeyType] = useState<string | null>(null);
+    const [loadState, setLoadState] = useState<'pending' | 'ready' | 'failed'>('pending');
     const [minimumWithdrawalAmount, setMinimumWithdrawalAmount] = useState(50);
 
     const loadData = useCallback(async (showLoader = true) => {
@@ -53,9 +58,12 @@ export default function WalletScreen() {
             setPendingBalance(Number(profile.pendingWalletBalance ?? 0));
             setPixKey(profile.pixKey ?? null);
             setPixKeyType(profile.pixKeyType ?? null);
+            setLoadState('ready');
             setMinimumWithdrawalAmount(Number(withdrawalConfig.minimumWithdrawalAmount || 50));
         } catch (e) {
             console.error('Error loading wallet:', e);
+            // A balance already on the screen stays; without one, zero would be wrong.
+            setLoadState((current) => (current === 'ready' ? current : 'failed'));
         } finally {
             setLoading(false);
             setRefreshing(false);
@@ -77,44 +85,32 @@ export default function WalletScreen() {
         if (!userId) return;
 
         if (!pixKey) {
-            Alert.alert(
-                'Chave PIX não cadastrada',
-                'Você precisa cadastrar uma chave PIX antes de solicitar um saque.',
-                [
-                    { text: 'Cancelar', style: 'cancel' },
-                    { text: 'Cadastrar Agora', onPress: () => router.push('/profile/pix-key') },
-                ]
-            );
+            router.push('/profile/pix-key');
+            notify.info('Cadastre sua chave Pix', 'Ela é a conta de destino dos seus saques.');
             return;
         }
 
         if (balance < minimumWithdrawalAmount) {
-            Alert.alert(
-                'Saldo abaixo do saque mínimo',
-                `O saque mínimo é de R$ ${minimumWithdrawalAmount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}. Seu saldo continua disponível e pode ser acumulado.`
-            );
+            notify.error('Saldo abaixo do saque mínimo', `O saque mínimo é de ${formatCurrency(minimumWithdrawalAmount)}. Seu saldo continua disponível e pode ser acumulado.`);
             return;
         }
 
         Alert.alert(
-            'Confirmar Saque',
-            `Deseja solicitar o saque de todo o saldo disponível?\n\nValor: R$ ${balance.toFixed(2)}\nChave PIX: ${pixKey}`,
+            'Confirmar saque',
+            `Deseja solicitar o saque de todo o saldo disponível?\n\nValor: ${formatCurrency(balance)}\nChave Pix: ${pixKey}`,
             [
                 { text: 'Cancelar', style: 'cancel' },
                 {
-                    text: 'Confirmar',
+                    text: 'Sacar',
                     onPress: async () => {
                         setRequesting(true);
                         try {
                             if (!await confirmIdentity('Confirme que é você para sacar')) return;
                             await walletService.requestWithdrawal(balance);
-                            Alert.alert(
-                                '✅ Solicitação enviada!',
-                                'Seu saque foi solicitado com sucesso. A equipe Wellcome irá processar em até 2 dias úteis.',
-                                [{ text: 'OK', onPress: () => loadData() }]
-                            );
+                            notify.success('Saque solicitado', 'O valor chega na sua chave Pix em até 2 dias úteis.');
+                            await loadData(false);
                         } catch (e: any) {
-                            Alert.alert('Erro', friendlyErrorMessage(e, 'Não foi possível solicitar o saque.'));
+                            notify.error(friendlyErrorMessage(e, 'Não foi possível solicitar o saque.'));
                         } finally {
                             setRequesting(false);
                         }
@@ -127,7 +123,7 @@ export default function WalletScreen() {
     if (loading) {
         return (
             <View style={styles.container}>
-                <BrandStackHeader eyebrow="FINANCEIRO" title="Minha Carteira" />
+                <BrandStackHeader eyebrow="FINANCEIRO" title="Minha carteira" />
                 <BrandSheet>
                     <View style={styles.center}>
                         <ActivityIndicator size="large" color={Palette.orange} />
@@ -137,9 +133,20 @@ export default function WalletScreen() {
         );
     }
 
+    if (loadState === 'failed') {
+        return (
+            <View style={styles.container}>
+                <BrandStackHeader eyebrow="FINANCEIRO" title="Minha carteira" />
+                <BrandSheet>
+                    <LoadErrorState title="Não foi possível carregar sua carteira" onRetry={() => void loadData()} />
+                </BrandSheet>
+            </View>
+        );
+    }
+
     return (
         <View style={styles.container}>
-            <BrandStackHeader eyebrow="FINANCEIRO" title="Minha Carteira" />
+            <BrandStackHeader eyebrow="FINANCEIRO" title="Minha carteira" />
 
             <BrandSheet>
                 <ScrollView
@@ -154,7 +161,7 @@ export default function WalletScreen() {
                         </View>
                         <Text style={styles.balanceLabel}>SALDO DISPONÍVEL</Text>
                         <Text style={styles.balanceValue}>
-                            R$ {balance.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            {formatCurrency(balance)}
                         </Text>
                         <Text style={styles.balanceSubtitle}>Atualizado agora há pouco</Text>
                     </View>
@@ -165,18 +172,18 @@ export default function WalletScreen() {
                             <Text style={styles.pendingBalanceTitle}>Saldo retido</Text>
                         </View>
                         <Text style={styles.pendingBalanceValue}>
-                            R$ {pendingBalance.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            {formatCurrency(pendingBalance)}
                         </Text>
                         <Text style={styles.pendingBalanceHelp}>
                             Pagamentos aprovados ficam protegidos e são liberados 24 horas após o fim do evento.
                         </Text>
                     </View>
 
-                    {/* PIX Key Card */}
+                    {/* Pix key Card */}
                     <View style={styles.sectionCard}>
                         <View style={styles.sectionHeader}>
                             <Ionicons name="key-outline" size={20} color={Palette.orangeDeep} />
-                            <Text style={styles.sectionTitle}>Chave PIX de Recebimento</Text>
+                            <Text style={styles.sectionTitle}>Chave Pix de recebimento</Text>
                         </View>
                         {pixKey ? (
                             <View style={styles.pixKeyRow}>
@@ -190,7 +197,7 @@ export default function WalletScreen() {
                                     style={styles.editKeyButton}
                                     onPress={() => router.push('/profile/pix-key')}
                                     accessibilityRole="button"
-                                    accessibilityLabel="Editar chave PIX"
+                                    accessibilityLabel="Editar chave Pix"
                                 >
                                     <Ionicons name="pencil-outline" size={16} color={Palette.ink} />
                                     <Text style={styles.editKeyButtonText}>Editar</Text>
@@ -203,7 +210,7 @@ export default function WalletScreen() {
                                 accessibilityRole="button"
                             >
                                 <Ionicons name="add-circle-outline" size={20} color={Palette.orangeDeep} />
-                                <Text style={styles.addKeyButtonText}>Cadastrar Chave PIX</Text>
+                                <Text style={styles.addKeyButtonText}>Cadastrar chave Pix</Text>
                             </TouchableOpacity>
                         )}
                     </View>
@@ -217,7 +224,7 @@ export default function WalletScreen() {
                         {[
                             { icon: 'checkmark-circle-outline', text: 'Quando o pagamento é confirmado e você aprova o participante, o valor líquido aparece como saldo retido.' },
                             { icon: 'time-outline', text: 'O saldo fica retido até 24 horas após o fim do evento para cobrir cancelamentos e reembolsos.' },
-                            { icon: 'cash-outline', text: `Depois da liberação, valores a partir de R$ ${minimumWithdrawalAmount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} podem ser sacados.` },
+                            { icon: 'cash-outline', text: `Depois da liberação, valores a partir de ${formatCurrency(minimumWithdrawalAmount)} podem ser sacados.` },
                         ].map((item, i) => (
                             <View key={i} style={styles.howItWorksItem}>
                                 <Ionicons name={item.icon as any} size={18} color={Palette.blue} style={{ marginTop: 1 }} />
@@ -232,7 +239,7 @@ export default function WalletScreen() {
                         onPress={handleRequestWithdrawal}
                         disabled={requesting || balance < minimumWithdrawalAmount}
                         accessibilityRole="button"
-                        accessibilityLabel="Solicitar Saque"
+                        accessibilityLabel="Solicitar saque"
                         accessibilityState={{ disabled: requesting || balance < minimumWithdrawalAmount, busy: requesting }}
                     >
                         {requesting ? (
@@ -240,20 +247,20 @@ export default function WalletScreen() {
                         ) : (
                             <>
                                 <Ionicons name="arrow-down-circle-outline" size={22} color="#FFFFFF" />
-                                <Text style={styles.withdrawButtonText}>Solicitar Saque</Text>
+                                <Text style={styles.withdrawButtonText}>Solicitar saque</Text>
                             </>
                         )}
                     </TouchableOpacity>
 
                     {!pixKey && (
                         <Text style={styles.noKeyWarning}>
-                            ⚠️ Cadastre uma chave PIX para poder solicitar saques.
+                            Cadastre uma chave Pix para poder solicitar saques.
                         </Text>
                     )}
 
                     {pixKey && balance < minimumWithdrawalAmount && (
                         <Text style={styles.noKeyWarning}>
-                            Acumule pelo menos R$ {minimumWithdrawalAmount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} para solicitar um saque.
+                            Acumule pelo menos {formatCurrency(minimumWithdrawalAmount)} para solicitar um saque.
                         </Text>
                     )}
 
@@ -327,7 +334,7 @@ const styles = StyleSheet.create({
     },
     sectionTitle: { fontSize: 16, fontWeight: '800', color: Palette.ink },
 
-    // PIX Key
+    // Pix key
     pixKeyRow: {
         flexDirection: 'row',
         alignItems: 'center',
@@ -374,7 +381,7 @@ const styles = StyleSheet.create({
 
     // Withdraw Button
     withdrawButton: {
-        backgroundColor: Palette.orange,
+        backgroundColor: Palette.orangeDeep,
         borderRadius: BorderRadius.full,
         minHeight: 52,
         flexDirection: 'row',

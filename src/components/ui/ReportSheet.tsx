@@ -5,6 +5,8 @@ import React, { useState } from 'react';
 import { ActivityIndicator, Alert, Modal, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { queryClient } from '@/shared/lib/react-query';
 import { friendlyErrorMessage } from '@/shared/lib/errorMessages';
+import { InlineNotice } from '@/components/ui/InlineNotice';
+import { notify } from '@/shared/lib/notify';
 
 const REASONS: { value: ReportReason; label: string }[] = [
     { value: 'SPAM', label: 'Spam' },
@@ -27,16 +29,23 @@ interface ReportSheetProps {
 
 export function ReportSheet({ visible, onClose, targetType, targetId, blockUserId, onBlocked }: ReportSheetProps) {
     const [submitting, setSubmitting] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+
+    const close = () => {
+        setError(null);
+        onClose();
+    };
 
     async function submit(reason: ReportReason) {
         if (submitting) return;
         try {
+            setError(null);
             setSubmitting(true);
             await moderationService.report({ targetType, targetId, reason });
-            onClose();
-            Alert.alert('Denúncia enviada', 'Obrigado. Nossa equipe vai analisar o conteúdo.');
-        } catch (error: any) {
-            Alert.alert('Erro', friendlyErrorMessage(error, 'Não foi possível enviar a denúncia.'));
+            close();
+            notify.success('Denúncia enviada', 'Obrigado. Nossa equipe vai analisar o conteúdo.');
+        } catch (reportError) {
+            setError(friendlyErrorMessage(reportError, 'Não foi possível enviar a denúncia.'));
         } finally {
             setSubmitting(false);
         }
@@ -51,13 +60,15 @@ export function ReportSheet({ visible, onClose, targetType, targetId, blockUserI
                 style: 'destructive',
                 onPress: async () => {
                     try {
+                        setError(null);
                         setSubmitting(true);
                         await moderationService.block(blockUserId);
                         await queryClient.invalidateQueries({ queryKey: ['blockedIds'] });
-                        onClose();
+                        close();
                         onBlocked?.();
-                    } catch (error) {
-                        Alert.alert('Erro', friendlyErrorMessage(error, 'Não foi possível bloquear.'));
+                        notify.success('Pessoa bloqueada', 'Vocês não verão mais os eventos e mensagens um do outro.');
+                    } catch (blockError) {
+                        setError(friendlyErrorMessage(blockError, 'Não foi possível bloquear.'));
                     } finally {
                         setSubmitting(false);
                     }
@@ -67,12 +78,13 @@ export function ReportSheet({ visible, onClose, targetType, targetId, blockUserI
     }
 
     return (
-        <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-            <Pressable style={styles.backdrop} onPress={onClose} />
+        <Modal visible={visible} transparent animationType="slide" onRequestClose={close}>
+            <Pressable style={styles.backdrop} onPress={close} accessibilityRole="button" accessibilityLabel="Fechar" />
             <View style={styles.sheet}>
                 <View style={styles.handle} />
                 <Text style={styles.title}>Denunciar</Text>
                 <Text style={styles.subtitle}>Por que você está denunciando?</Text>
+                <InlineNotice message={error} />
 
                 {REASONS.map((r) => (
                     <TouchableOpacity
@@ -100,7 +112,7 @@ export function ReportSheet({ visible, onClose, targetType, targetId, blockUserI
                     </View>
                 )}
 
-                <TouchableOpacity style={styles.cancel} onPress={onClose} disabled={submitting} accessibilityRole="button">
+                <TouchableOpacity style={styles.cancel} onPress={close} disabled={submitting} accessibilityRole="button">
                     <Text style={styles.cancelText}>Cancelar</Text>
                 </TouchableOpacity>
             </View>

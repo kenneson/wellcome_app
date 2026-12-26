@@ -6,8 +6,10 @@ import { BrandSheet, BrandStackHeader } from '@/components/ui/wellcome';
 import { BorderRadius, Palette, Spacing } from '@/shared/constants/theme';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useState } from 'react';
-import { ActivityIndicator, Alert, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { KeyboardAwareScrollView } from '@/components/ui/KeyboardAwareScrollView';
+import { InlineNotice } from '@/components/ui/InlineNotice';
+import { notify } from '@/shared/lib/notify';
 
 export default function ReviewEventScreen() {
     const { id } = useLocalSearchParams();
@@ -15,18 +17,20 @@ export default function ReviewEventScreen() {
     const [rating, setRating] = useState(0);
     const [comment, setComment] = useState('');
     const [submitting, setSubmitting] = useState(false);
+    const [formError, setFormError] = useState<string | null>(null);
 
     async function handleSubmit() {
         if (rating === 0) {
-            Alert.alert('Avaliação necessária', 'Por favor, selecione uma nota de 1 a 5 estrelas.');
+            setFormError('Escolha uma nota de 1 a 5 estrelas.');
             return;
         }
 
         try {
+            setFormError(null);
             setSubmitting(true);
             const { data: { session } } = await supabase.auth.getSession();
             if (!session?.user) {
-                Alert.alert('Erro', 'Você precisa estar logado para avaliar.');
+                setFormError('Entre na sua conta para avaliar.');
                 return;
             }
 
@@ -37,10 +41,10 @@ export default function ReviewEventScreen() {
                 comment
             });
 
-            Alert.alert('Sucesso', 'Sua avaliação foi enviada!');
+            notify.success('Avaliação enviada', 'Obrigado por contar como foi.');
             router.back();
         } catch (error) {
-            Alert.alert('Não foi possível avaliar', friendlyErrorMessage(error, 'Não foi possível enviar sua avaliação.'));
+            setFormError(friendlyErrorMessage(error, 'Não foi possível enviar sua avaliação.'));
         } finally {
             setSubmitting(false);
         }
@@ -66,7 +70,7 @@ export default function ReviewEventScreen() {
                             {[1, 2, 3, 4, 5].map((star) => (
                                 <TouchableOpacity
                                     key={star}
-                                    onPress={() => setRating(star)}
+                                    onPress={() => { setRating(star); setFormError(null); }}
                                     accessibilityRole="button"
                                     accessibilityLabel={`${star} ${star === 1 ? 'estrela' : 'estrelas'}`}
                                     accessibilityState={{ selected: star <= rating }}
@@ -75,7 +79,7 @@ export default function ReviewEventScreen() {
                                     <Ionicons
                                         name={star <= rating ? 'star' : 'star-outline'}
                                         size={40}
-                                        color={star <= rating ? Palette.star : Palette.subtle}
+                                        color={star <= rating ? Palette.star : Palette.muted}
                                     />
                                 </TouchableOpacity>
                             ))}
@@ -88,13 +92,16 @@ export default function ReviewEventScreen() {
                             maxLength={1000}
                             style={styles.input}
                             placeholder="Conte mais sobre o evento..."
-                            placeholderTextColor={Palette.subtle}
+                            placeholderTextColor={Palette.placeholder}
                             multiline
                             textAlignVertical="top"
                             value={comment}
                             onChangeText={setComment}
+                            accessibilityLabel="Comentário, opcional"
                         />
                     </View>
+
+                    <InlineNotice message={formError} />
 
                     <TouchableOpacity
                         style={[styles.button, submitting && styles.buttonDisabled]}
@@ -144,7 +151,7 @@ const styles = StyleSheet.create({
     button: {
         minHeight: 48,
         borderRadius: BorderRadius.full,
-        backgroundColor: Palette.orange,
+        backgroundColor: Palette.orangeDeep,
         alignItems: 'center',
         justifyContent: 'center',
         paddingHorizontal: Spacing.xxl,

@@ -1,3 +1,4 @@
+import { formatCurrency } from '@/utils/formatters';
 import { AppIcon as Ionicons } from '@/components/ui/icon';
 import { BrandHeader, BrandSheet, HeaderIconButton } from '@/components/ui/wellcome';
 import { useMyProfile } from '@/hooks/useMyProfile';
@@ -56,7 +57,7 @@ export default function ProfileScreen() {
     ).length;
     const offered = profile?.events?.length || 0;
     const subtitle = [profile?.occupation, profile?.city].filter(Boolean).join(' · ');
-    const balance = Number(profile?.walletBalance ?? 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const balance = formatCurrency(profile?.walletBalance);
 
     return (
         <View style={styles.container}>
@@ -133,11 +134,11 @@ export default function ProfileScreen() {
                         style={styles.walletCard}
                         onPress={() => router.push('/profile/wallet')}
                         accessibilityRole="button"
-                        accessibilityLabel={`Carteira: R$ ${balance}. Abrir carteira e saques`}
+                        accessibilityLabel={`Carteira: ${balance}. Abrir carteira e saques`}
                     >
                         <View style={styles.walletInfo}>
                             <Text style={styles.walletTitle}>Saldo na carteira</Text>
-                            <Text style={styles.walletBalance}>R$ {balance}</Text>
+                            <Text style={styles.walletBalance}>{balance}</Text>
                         </View>
                         <View style={styles.walletAction}>
                             <Text style={styles.walletActionText}>Ver carteira</Text>
@@ -309,7 +310,7 @@ const styles = StyleSheet.create({
         minHeight: 36,
         paddingHorizontal: 14,
         borderRadius: BorderRadius.full,
-        backgroundColor: Palette.orange,
+        backgroundColor: Palette.orangeDeep,
         justifyContent: 'center',
     },
     walletActionText: {

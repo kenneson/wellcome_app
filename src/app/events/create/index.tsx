@@ -116,7 +116,7 @@ export default function EventCreateEssentials() {
                             ref={titleRef}
                             style={styles.input}
                             placeholder="Ex: Jantar árabe no salão do prédio"
-                            placeholderTextColor={Palette.subtle}
+                            placeholderTextColor={Palette.placeholder}
                             value={creation.data.details.title}
                             maxLength={80}
                             onChangeText={(title) => creation.updateDetails({ title })}
@@ -128,7 +128,7 @@ export default function EventCreateEssentials() {
                             ref={descriptionRef}
                             style={[styles.input, styles.textArea]}
                             placeholder="Conte o menu, a proposta da noite e o que os convidados podem esperar."
-                            placeholderTextColor={Palette.subtle}
+                            placeholderTextColor={Palette.placeholder}
                             value={creation.data.details.description}
                             maxLength={1500}
                             onChangeText={(description) => creation.updateDetails({ description })}
@@ -181,7 +181,7 @@ export default function EventCreateEssentials() {
                             <TextInput
                                 style={styles.searchInput}
                                 placeholder="Buscar"
-                                placeholderTextColor={Palette.subtle}
+                                placeholderTextColor={Palette.placeholder}
                                 value={cuisineSearch}
                                 onChangeText={setCuisineSearch}
                                 autoFocus
@@ -438,7 +438,7 @@ const styles = StyleSheet.create({
     doneButton: {
         minHeight: 48,
         borderRadius: BorderRadius.full,
-        backgroundColor: Palette.orange,
+        backgroundColor: Palette.orangeDeep,
         alignItems: 'center',
         justifyContent: 'center',
     },

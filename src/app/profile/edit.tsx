@@ -11,7 +11,6 @@ import { useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import {
     ActivityIndicator,
-    Alert,
     StyleSheet,
     Text,
     TextInput,
@@ -21,14 +20,18 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { friendlyErrorMessage } from '@/shared/lib/errorMessages';
-import { firstError, profileSchema, validateForm } from '@/shared/lib/validation';
+import { firstError, profileSchema, validateForm, type FieldErrors } from '@/shared/lib/validation';
 import { goHome, resetToLogin } from '@/shared/lib/navigation';
+import { LoadErrorState } from '@/components/ui/LoadErrorState';
+import { notify } from '@/shared/lib/notify';
 
 const lookingForOptions = [
     { label: 'Participar', value: 'comer', icon: 'restaurant-outline' },
     { label: 'Criar eventos', value: 'cozinhar', icon: 'calendar-outline' },
     { label: 'Os dois', value: 'ambos', icon: 'people-outline' },
 ];
+
+type ProfileField = 'fullName' | 'occupation' | 'lookingFor' | 'city' | 'neighborhood' | 'phoneNumber';
 
 export default function EditProfileScreen() {
     const { width } = useWindowDimensions();
@@ -48,9 +51,17 @@ export default function EditProfileScreen() {
     const [neighborhood, setNeighborhood] = useState('');
     const [languages, setLanguages] = useState('');
     const [phoneNumber, setPhoneNumber] = useState('');
+    const [errors, setErrors] = useState<FieldErrors<Record<ProfileField, unknown>>>({});
+    const [loadFailed, setLoadFailed] = useState(false);
+
+    const change = (field: ProfileField, setValue: (value: string) => void) => (value: string) => {
+        setValue(value);
+        setErrors((current) => (current[field] ? { ...current, [field]: undefined } : current));
+    };
 
     async function getProfile() {
         setLoading(true);
+        setLoadFailed(false);
         try {
             const { data: { session } } = await supabase.auth.getSession();
             if (!session) {
@@ -71,7 +82,8 @@ export default function EditProfileScreen() {
             setPhoneNumber(profile.phoneNumber || '');
             setDietaryRestriction(Array.isArray(profile.dietaryRestrictions) ? profile.dietaryRestrictions.join(', ') : '');
         } catch (error: any) {
-            Alert.alert('Erro ao carregar perfil', friendlyErrorMessage(error));
+            console.error('[EditProfile] Falha ao carregar perfil', error?.code || error?.message);
+            setLoadFailed(true);
         } finally {
             setLoading(false);
         }
@@ -108,7 +120,7 @@ export default function EditProfileScreen() {
             const { data: { publicUrl } } = supabase.storage.from('avatars').getPublicUrl(filePath);
             setAvatarUrl(publicUrl);
         } catch (error: any) {
-            Alert.alert('Erro no upload', friendlyErrorMessage(error));
+            notify.error('Não foi possível enviar a foto', friendlyErrorMessage(error, 'Tente novamente.'));
         } finally {
             setSaving(false);
         }
@@ -118,11 +130,13 @@ export default function EditProfileScreen() {
         if (!userId || saving) return;
         const validation = validateForm(profileSchema, { fullName, occupation, lookingFor, city, neighborhood, phoneNumber });
         if (!validation.success) {
-            Alert.alert('Revise os dados', firstError(validation.errors));
+            setErrors(validation.errors);
+            notify.error('Revise os campos destacados', firstError(validation.errors));
             return;
         }
 
         try {
+            setErrors({});
             setSaving(true);
             await userService.updateProfile(userId, {
                 full_name: fullName.trim(),
@@ -138,15 +152,11 @@ export default function EditProfileScreen() {
             });
 
             await refetchProfile();
-            Alert.alert('Perfil atualizado', 'Suas informações foram salvas com sucesso.', [
-                { text: 'OK', onPress: () => goHome('/(tabs)/profile') },
-            ]);
+            goHome('/(tabs)/profile');
+            notify.success('Perfil atualizado');
         } catch (error: any) {
             console.error('[EditProfile] Falha ao atualizar perfil', error?.code || error?.message);
-            Alert.alert(
-                'Erro ao salvar',
-                'Não foi possível salvar suas alterações. Verifique sua conexão e tente novamente.',
-            );
+            notify.error('Não foi possível salvar', 'Verifique sua internet e tente novamente.');
         } finally {
             setSaving(false);
         }
@@ -167,6 +177,17 @@ export default function EditProfileScreen() {
                         <ActivityIndicator size="large" color={Palette.orange} />
                         <Text style={styles.loadingText}>Carregando seu perfil...</Text>
                     </View>
+                </BrandSheet>
+            </View>
+        );
+    }
+
+    if (loadFailed) {
+        return (
+            <View style={styles.screen}>
+                {header}
+                <BrandSheet>
+                    <LoadErrorState title="Não foi possível carregar seu perfil" onRetry={() => void getProfile()} />
                 </BrandSheet>
             </View>
         );
@@ -210,17 +231,17 @@ export default function EditProfileScreen() {
                         </View>
 
                         <ProfileSection icon="person-outline" title="Informações principais">
-                            <ProfileInput label="Nome completo" hint="Obrigatório" placeholder="Como você quer ser chamado" value={fullName} onChangeText={setFullName} autoCapitalize="words" autoComplete="name" textContentType="name" />
-                            <ProfileInput label="Ocupação" hint="Obrigatório" placeholder="Ex.: Contador(a), Professor(a)" value={occupation} onChangeText={setOccupation} autoCapitalize="sentences" />
+                            <ProfileInput label="Nome completo" hint="Obrigatório" placeholder="Como você quer ser chamado" value={fullName} error={errors.fullName} onChangeText={change('fullName', setFullName)} autoCapitalize="words" autoComplete="name" textContentType="name" />
+                            <ProfileInput label="Ocupação" hint="Obrigatório" placeholder="Ex.: Contador(a), Professor(a)" value={occupation} error={errors.occupation} onChangeText={change('occupation', setOccupation)} autoCapitalize="sentences" />
 
-                            <Text style={styles.groupLabel}>O que você procura na Wellcome?</Text>
+                            <Text style={styles.groupLabel}>O que você procura no Wellcome?</Text>
                             <View style={styles.chipRow}>
                                 {lookingForOptions.map((option) => {
                                     const selected = lookingFor === option.value;
                                     return (
                                         <TouchableOpacity
                                             key={option.value}
-                                            onPress={() => setLookingFor(option.value)}
+                                            onPress={() => change('lookingFor', setLookingFor)(option.value)}
                                             accessibilityRole="radio"
                                             accessibilityState={{ checked: selected }}
                                             style={[styles.chip, selected && styles.chipSelected]}
@@ -231,22 +252,23 @@ export default function EditProfileScreen() {
                                     );
                                 })}
                             </View>
+                            {errors.lookingFor ? <Text style={styles.errorText} accessibilityRole="alert">{errors.lookingFor}</Text> : null}
                         </ProfileSection>
 
                         <ProfileSection icon="location-outline" title="Localização">
                             <View style={styles.row}>
                                 <View style={styles.flex}>
-                                    <ProfileInput label="Cidade" hint="Obrigatório" placeholder="Sua cidade" value={city} onChangeText={setCity} autoCapitalize="words" />
+                                    <ProfileInput label="Cidade" hint="Obrigatório" placeholder="Sua cidade" value={city} error={errors.city} onChangeText={change('city', setCity)} autoCapitalize="words" />
                                 </View>
                                 <View style={styles.flex}>
-                                    <ProfileInput label="Bairro" hint="Obrigatório" placeholder="Seu bairro" value={neighborhood} onChangeText={setNeighborhood} autoCapitalize="words" />
+                                    <ProfileInput label="Bairro" hint="Obrigatório" placeholder="Seu bairro" value={neighborhood} error={errors.neighborhood} onChangeText={change('neighborhood', setNeighborhood)} autoCapitalize="words" />
                                 </View>
                             </View>
                         </ProfileSection>
 
                         <ProfileSection icon="message" title="Sobre você">
                             <ProfileInput label="Idiomas" hint="Separe por vírgulas" placeholder="Português, inglês, espanhol..." value={languages} onChangeText={setLanguages} autoCapitalize="sentences" />
-                            <ProfileInput label="WhatsApp / telefone" placeholder="(11) 99999-9999" value={phoneNumber} onChangeText={setPhoneNumber} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" />
+                            <ProfileInput label="WhatsApp / telefone" placeholder="(11) 99999-9999" value={phoneNumber} error={errors.phoneNumber} onChangeText={change('phoneNumber', setPhoneNumber)} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" />
                             <ProfileInput label="Restrições alimentares" hint="Separe por vírgulas" placeholder="Ex.: lactose, amendoim" value={dietaryRestriction} onChangeText={setDietaryRestriction} autoCapitalize="sentences" />
                             <ProfileInput label="Biografia" hint={`${bio.length}/500`} placeholder="Conte sobre seus interesses, experiências e o que torna um encontro especial para você." value={bio} onChangeText={setBio} multiline maxLength={500} />
                         </ProfileSection>
@@ -273,15 +295,16 @@ function ProfileSection({ icon, title, children }: { icon: string; title: string
     );
 }
 
-type ProfileInputProps = React.ComponentProps<typeof TextInput> & { label: string; hint?: string };
+type ProfileInputProps = React.ComponentProps<typeof TextInput> & { label: string; hint?: string; error?: string };
 
-function ProfileInput({ label, hint, multiline, style, ...props }: ProfileInputProps) {
+function ProfileInput({ label, hint, error, multiline, style, ...props }: ProfileInputProps) {
     return (
-        <WellcomeField label={label} hint={hint}>
+        <WellcomeField label={label} hint={hint} error={error}>
             <TextInput
+                accessibilityLabel={label}
                 {...props}
                 multiline={multiline}
-                placeholderTextColor={Palette.subtle}
+                placeholderTextColor={Palette.placeholder}
                 textAlignVertical={multiline ? 'top' : 'center'}
                 style={[styles.input, multiline && styles.inputMultiline, style]}
             />
@@ -294,6 +317,7 @@ function splitList(value: string) {
 }
 
 const styles = StyleSheet.create({
+    errorText: { marginTop: Spacing.sm, fontSize: 13, color: Palette.danger },
     screen: { flex: 1, backgroundColor: Palette.paper },
     flex: { flex: 1 },
     loading: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: Spacing.md },
@@ -319,7 +343,7 @@ const styles = StyleSheet.create({
         borderRadius: BorderRadius.full,
         borderWidth: 3,
         borderColor: Palette.surface,
-        backgroundColor: Palette.orange,
+        backgroundColor: Palette.orangeDeep,
         alignItems: 'center',
         justifyContent: 'center',
     },

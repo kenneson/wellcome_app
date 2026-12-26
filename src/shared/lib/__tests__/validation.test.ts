@@ -96,12 +96,12 @@ describe('payment and profile validation', () => {
         expect(!expired.success && expired.errors.expiryYear).toBe('Este cartão está vencido.');
     });
 
-    it('validates PIX keys by type', () => {
+    it('validates Pix keys by type', () => {
         expect(validatePixKey('CPF', '529.982.247-25')).toBeNull();
         expect(validatePixKey('EMAIL', 'maria@')).toBe('Digite um e-mail válido.');
         expect(validatePixKey('PHONE', '+55 (11) 99999-9999')).toBeNull();
         expect(validatePixKey('EVP', '123e4567-e89b-12d3-a456-426614174000')).toBeNull();
-        expect(validatePixKey('CPF', ' ')).toBe('Informe a chave PIX.');
+        expect(validatePixKey('CPF', ' ')).toBe('Informe a chave Pix.');
     });
 
     it('validates onboarding usernames', () => {
