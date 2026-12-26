@@ -54,8 +54,12 @@
 ## Security and backend hardening still recommended
 
 - Revalidar em ambiente implantado as politicas RLS, grants de coluna e migrations financeiras.
-- Add rate limiting and structured audit logs for KYC, withdrawals, and ticket validation.
-- Add a scheduled balance-release/reconciliation job and alerts for invariant failures.
+- Audit logs for KYC, withdrawals and ticket validation are in code (`backend/src/presentation/http/security/audit.ts`,
+  `public.audit_logs`), and `verify-kyc` allows 5 attempts per user per day.
+  Apply `20261017140000_security_audit_logs.sql` before deploying the backend and the `verify-kyc` function.
+- The backend releases matured host funds every 10 minutes and alerts on balance mismatches in the log
+  (`"alert":true`) and, when `OPS_ALERT_WEBHOOK_URL` is set, on that webhook.
+- The rate limiter is in memory; move it to a shared store before running more than one backend instance.
 
 ## Validation status
 

@@ -69,6 +69,12 @@ import { ForbiddenRequestError, getAuthenticatedUserContext, getAuthenticatedUse
 import { getMinimumWithdrawalAmount, getProcessingFeePayer } from './domain/services/PaymentEconomics';
 import { eventListResponseSchema } from './presentation/http/schemas/EventResponseSchemas';
 import { registerRateLimit } from './presentation/http/security/rateLimit';
+import { AuditTrail } from './application/services/AuditTrail';
+import { HOST_FUNDS_SETTLEMENT_INTERVAL_MS, HostFundsSettlementJob } from './application/services/HostFundsSettlementJob';
+import { OpsAlerter, createWebhookAlertTransport } from './application/services/OpsAlerter';
+import { PrismaAuditLogRepository } from './infrastructure/repositories/PrismaAuditLogRepository';
+import { PrismaHostFundsLedgerRepository } from './infrastructure/repositories/PrismaHostFundsLedgerRepository';
+import { registerAuditTrail } from './presentation/http/security/audit';
 
 
 const fastify = Fastify({
@@ -224,6 +230,24 @@ const start = async () => {
         refundTimer.unref();
         fastify.addHook('onClose', async () => { clearInterval(refundTimer); await refundRun; });
         reconcileRegistrationRefunds();
+
+        registerAuditTrail(fastify, new AuditTrail(new PrismaAuditLogRepository(), fastify.log));
+
+        const hostFundsSettlementJob = new HostFundsSettlementJob(
+            paymentRepository,
+            new PrismaHostFundsLedgerRepository(),
+            new OpsAlerter(fastify.log, createWebhookAlertTransport()),
+            fastify.log
+        );
+        let settlementRun: Promise<unknown> = Promise.resolve();
+        const runHostFundsSettlement = () => {
+            settlementRun = hostFundsSettlementJob.run()
+                .catch((error) => fastify.log.error({ err: error, alert: true }, 'Host funds settlement failed'));
+        };
+        const settlementTimer = setInterval(runHostFundsSettlement, HOST_FUNDS_SETTLEMENT_INTERVAL_MS);
+        settlementTimer.unref();
+        fastify.addHook('onClose', async () => { clearInterval(settlementTimer); await settlementRun; });
+        runHostFundsSettlement();
         const geoapifyLocationService = new GeoapifyLocationService();
 
         // Use Cases
@@ -376,7 +400,7 @@ const start = async () => {
             withdrawalRepository
         );
         const getPlatformEconomicsUseCase = new GetPlatformEconomicsUseCase(paymentRepository);
-        const adminController = new AdminController(getPlatformEconomicsUseCase);
+        const adminController = new AdminController(getPlatformEconomicsUseCase, hostFundsSettlementJob);
 
         // Auth Routes
         fastify.post('/auth/login', {
@@ -914,6 +938,13 @@ const start = async () => {
         }, (req, reply) => eventRegistrationController.reject(req, reply));
 
         fastify.post('/bookings/validate-ticket', {
+            config: {
+                audit: {
+                    action: 'ticket.validate',
+                    targetType: 'booking',
+                    target: (req) => (req.body as { bookingId?: unknown } | undefined)?.bookingId,
+                },
+            },
             schema: {
                 summary: 'Validate event ticket',
                 description: 'Host scans QR code to validate participant ticket',
@@ -1241,6 +1272,16 @@ const start = async () => {
 
         // Withdrawals
         fastify.post('/withdrawals', {
+            config: {
+                audit: {
+                    action: 'withdrawal.request',
+                    targetType: 'withdrawal',
+                    metadata: (req) => {
+                        const amount = (req.body as { amount?: unknown } | undefined)?.amount;
+                        return typeof amount === 'number' ? { amount } : undefined;
+                    },
+                },
+            },
             schema: {
                 summary: 'Request withdrawal',
                 description: 'Host request withdrawal of their available balance',
@@ -1268,6 +1309,9 @@ const start = async () => {
         }, (req, reply) => withdrawalController.requestWithdrawal(req, reply));
 
         fastify.post('/admin/withdrawals/:id/approve', {
+            config: {
+                audit: { action: 'withdrawal.approve', targetType: 'withdrawal', target: (req) => (req.params as { id?: string }).id },
+            },
             schema: {
                 summary: 'Approve withdrawal (Admin)',
                 description: 'Admin approves a pending withdrawal and sends the PIX',
@@ -1293,6 +1337,9 @@ const start = async () => {
         }, (req, reply) => withdrawalController.approveWithdrawal(req, reply));
 
         fastify.post('/admin/withdrawals/:id/reconcile', {
+            config: {
+                audit: { action: 'withdrawal.reconcile', targetType: 'withdrawal', target: (req) => (req.params as { id?: string }).id },
+            },
             schema: {
                 summary: 'Reconcile withdrawal with Asaas (Admin)',
                 description: 'Checks an uncertain or processing transfer without creating another Pix',
@@ -1358,6 +1405,23 @@ const start = async () => {
             },
         }, (req, reply) => adminController.paymentEconomics(req, reply));
 
+        fastify.get('/admin/finance/reconciliation', {
+            schema: {
+                summary: 'Get the latest host funds settlement report (admin)',
+                tags: ['Payments', 'Admin'],
+            },
+        }, (req, reply) => adminController.settlementReport(req, reply));
+
+        fastify.post('/admin/finance/reconciliation/run', {
+            config: {
+                audit: { action: 'finance.reconciliation.run' },
+            },
+            schema: {
+                summary: 'Release matured host funds and check balance invariants now (admin)',
+                tags: ['Payments', 'Admin'],
+            },
+        }, (req, reply) => adminController.runSettlement(req, reply));
+
         fastify.get('/admin/me', {
             schema: {
                 summary: 'Get authenticated admin context',
@@ -1367,6 +1431,9 @@ const start = async () => {
         }, (req, reply) => adminController.me(req, reply));
 
         fastify.get('/admin/kyc', {
+            config: {
+                audit: { action: 'kyc.list' },
+            },
             schema: {
                 summary: 'List KYC requests',
                 description: 'List KYC requests for admin moderation',
@@ -1381,6 +1448,9 @@ const start = async () => {
         }, (req, reply) => adminController.listKycRequests(req, reply));
 
         fastify.post('/admin/kyc/:id/approve', {
+            config: {
+                audit: { action: 'kyc.approve', targetType: 'user', target: (req) => (req.params as { id?: string }).id },
+            },
             schema: {
                 summary: 'Approve KYC request',
                 description: 'Approve a pending KYC request',
@@ -1393,6 +1463,17 @@ const start = async () => {
         }, (req, reply) => adminController.approveKyc(req as any, reply));
 
         fastify.post('/admin/kyc/:id/reject', {
+            config: {
+                audit: {
+                    action: 'kyc.reject',
+                    targetType: 'user',
+                    target: (req) => (req.params as { id?: string }).id,
+                    metadata: (req) => {
+                        const reason = (req.body as { reason?: unknown } | undefined)?.reason;
+                        return typeof reason === 'string' ? { reason: reason.slice(0, 500) } : undefined;
+                    },
+                },
+            },
             schema: {
                 summary: 'Reject KYC request',
                 description: 'Reject a pending KYC request',

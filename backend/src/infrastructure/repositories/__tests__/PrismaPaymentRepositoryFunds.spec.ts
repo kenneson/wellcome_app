@@ -115,6 +115,29 @@ describe('PrismaPaymentRepository host fund lifecycle', () => {
         }));
     });
 
+    it.each([
+        ['releases the penalty of a late participant cancellation once the refund is done', 'PARTICIPANT', new Date('2026-08-20T00:00:00.000Z'), 45],
+        ['keeps the penalty held while the refund is pending', 'PARTICIPANT', null, 0],
+        ['never releases a registration cancelled by the host', 'HOST', new Date('2026-08-20T00:00:00.000Z'), 0],
+    ])('%s', async (_name, cancellationSource, refundCompletedAt, released) => {
+        (prisma.payment.findMany as jest.Mock).mockResolvedValue([{ id: 'payment-1' }]);
+        tx.payment.findUnique.mockResolvedValue({
+            status: PaymentStatus.PARTIALLY_REFUNDED,
+            provider: 'ASAAS',
+            providerStatus: 'RECEIVED',
+            netAmount: 90,
+            refundedNetAmount: 45,
+            refundCompletedAt,
+            fundsHeldAt: new Date('2026-08-18T18:00:00.000Z'),
+            fundsAvailableAt: new Date('2026-08-25T22:00:00.000Z'),
+            fundsReleasedAt: null,
+            booking: { status: 'CANCELLED', cancellationSource, event: { hostId: 'host-1' } },
+        });
+
+        await expect(repository.releaseMaturedHostFunds('host-1', new Date('2026-08-26T00:00:00.000Z'))).resolves.toBe(released);
+        expect(tx.walletTransaction.create).toHaveBeenCalledTimes(released ? 1 : 0);
+    });
+
     it('does not release card receivables before Asaas marks them as received', async () => {
         const now = new Date('2026-08-26T00:00:00.000Z');
         (prisma.payment.findMany as jest.Mock).mockResolvedValue([{ id: 'payment-1' }]);

@@ -14,6 +14,33 @@ const corsHeaders = {
 // Thresholds
 const REVIEW_THRESHOLD = 80;
 
+// Each attempt calls AWS Rekognition; cap retries per user per rolling day.
+const MAX_ATTEMPTS_PER_DAY = 5;
+
+type AuditOutcome = "success" | "rejected";
+
+// Best-effort append to public.audit_logs; never blocks the KYC flow.
+async function audit(
+  client: ReturnType<typeof createClient>,
+  req: Request,
+  entry: { action: string; outcome: AuditOutcome; actorId: string; statusCode: number; metadata?: Record<string, unknown> },
+) {
+  const forwarded = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || null;
+  const line = { audit: true, ...entry, ip: forwarded };
+  console.log(JSON.stringify(line));
+  const { error } = await client.from("audit_logs").insert({
+    action: entry.action,
+    outcome: entry.outcome,
+    actor_id: entry.actorId,
+    target_type: "user",
+    target_id: entry.actorId,
+    status_code: entry.statusCode,
+    ip: forwarded,
+    metadata: entry.metadata ?? {},
+  });
+  if (error) console.error(JSON.stringify({ audit: true, action: entry.action, err: error.message }));
+}
+
 Deno.serve(async (req) => {
   // Handle CORS preflight
   if (req.method === "OPTIONS") {
@@ -94,6 +121,25 @@ Deno.serve(async (req) => {
       );
     }
 
+    const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    const { count: recentAttempts, error: attemptsError } = await supabaseAdmin
+      .from("audit_logs")
+      .select("id", { count: "exact", head: true })
+      .eq("actor_id", user.id)
+      .eq("action", "kyc.submit")
+      .eq("outcome", "success")
+      .gte("created_at", since);
+    if (attemptsError) {
+      console.error("Failed to count KYC attempts:", attemptsError.message);
+    } else if ((recentAttempts ?? 0) >= MAX_ATTEMPTS_PER_DAY) {
+      // Only logged: storing blocked requests would let a user grow the append-only table.
+      console.warn(JSON.stringify({ audit: true, action: "kyc.submit", outcome: "rate_limited", actorId: user.id }));
+      return new Response(
+        JSON.stringify({ error: "Limite de tentativas de verificação atingido. Tente novamente em 24 horas." }),
+        { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json", "Retry-After": "86400" } }
+      );
+    }
+
     // 3. Download images from Supabase Storage
     const [docResult, selfieResult] = await Promise.all([
       supabaseAdmin.storage.from("kyc-documents").download(documentPath),
@@ -109,6 +155,12 @@ Deno.serve(async (req) => {
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
+
+    // Recorded before calling Rekognition so every paid attempt counts toward the limit.
+    await audit(supabaseAdmin, req, { action: "kyc.submit", outcome: "success", actorId: user.id, statusCode: 202 });
+    const auditRejection = (reason: string) => audit(supabaseAdmin, req, {
+      action: "kyc.result", outcome: "rejected", actorId: user.id, statusCode: 200, metadata: { kycStatus: "REJECTED", reason },
+    });
 
     const docBytes = new Uint8Array(await docResult.data.arrayBuffer());
     const selfieBytes = new Uint8Array(await selfieResult.data.arrayBuffer());
@@ -145,6 +197,7 @@ Deno.serve(async (req) => {
         })
         .eq("id", user.id);
 
+      await auditRejection("no_face");
       return new Response(
         JSON.stringify({
           status: "REJECTED",
@@ -173,6 +226,7 @@ Deno.serve(async (req) => {
         })
         .eq("id", user.id);
 
+      await auditRejection("low_quality");
       return new Response(
         JSON.stringify({
           status: "REJECTED",
@@ -245,6 +299,14 @@ Deno.serve(async (req) => {
         { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
+
+    await audit(supabaseAdmin, req, {
+      action: "kyc.result",
+      outcome: kycStatus === "PENDING" ? "success" : "rejected",
+      actorId: user.id,
+      statusCode: 200,
+      metadata: { kycStatus, similarityScore: Math.round(similarityScore) },
+    });
 
     return new Response(
       JSON.stringify({

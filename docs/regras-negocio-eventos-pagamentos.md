@@ -63,7 +63,8 @@ margem Wellcome:    R$   8,00
 - Quando o pagamento liquidado pertence a uma inscricao aprovada, o valor liquido entra em `saldo retido`.
 - O valor se torna disponivel 24 horas depois do fim do evento (`endTime`; na ausencia, `eventDate`).
 - A conversao de saldo retido em disponivel e transacional e idempotente.
-- Valores vencidos sao liberados quando o anfitriao abre o proprio perfil/carteira ou solicita saque.
+- Valores vencidos sao liberados por uma rotina a cada 10 minutos, e tambem quando o anfitriao abre o proprio perfil/carteira ou solicita saque.
+- A parte do anfitriao na multa de cancelamento segue o mesmo prazo, depois que o reembolso parcial termina.
 - Pagamentos antigos que ja estavam creditados continuam no saldo disponivel; nao ha retroacao.
 
 ## Cancelamento, recusa e reembolso
@@ -120,5 +121,4 @@ MIN_WITHDRAWAL_AMOUNT=50
 - Prazo prometido ao cliente para conclusao de reembolsos e suporte a disputas.
 - Responsabilidade tributaria e emissao de documentos fiscais para anfitriao e plataforma.
 - Tratamento operacional de chargeback depois que o anfitriao ja sacou.
-- Rotina agendada para liberar saldos independentemente do acesso do anfitriao.
 - Revisao juridica final das politicas publicadas e dos prazos comerciais.

@@ -5,6 +5,29 @@ import { PaymentStatus } from '../../domain/value-objects/PaymentStatus';
 import { prisma } from '../database/prismaClient';
 import { registrationHoldsCapacity } from '../../domain/services/RegistrationPaymentPolicy';
 
+/**
+ * Held funds that belong to the host now: approved registrations, plus the penalty kept from a late
+ * participant cancellation once its partial refund is done. The transaction below re-checks this under lock.
+ */
+export function releasableHostFunds(now: Date) {
+    return {
+        status: { in: [PaymentStatus.CONFIRMED, PaymentStatus.PARTIALLY_REFUNDED] },
+        fundsHeldAt: { not: null },
+        fundsAvailableAt: { lte: now },
+        fundsReleasedAt: null,
+        OR: [
+            { provider: { not: 'ASAAS' } },
+            { providerStatus: { in: ['RECEIVED', 'RECEIVED_IN_CASH'] } },
+        ],
+        AND: [{
+            OR: [
+                { booking: { status: 'APPROVED' as const } },
+                { refundCompletedAt: { not: null }, booking: { status: 'CANCELLED' as const, cancellationSource: 'PARTICIPANT' } },
+            ],
+        }],
+    };
+}
+
 export class PrismaPaymentRepository implements PaymentRepository {
     async listRefundCandidates(): Promise<Payment[]> {
         const rows = await prisma.payment.findMany({
@@ -455,20 +478,7 @@ export class PrismaPaymentRepository implements PaymentRepository {
 
     async releaseMaturedHostFunds(hostId: string, now = new Date()): Promise<number> {
         const candidates = await prisma.payment.findMany({
-            where: {
-                status: { in: [PaymentStatus.CONFIRMED, PaymentStatus.PARTIALLY_REFUNDED] },
-                fundsHeldAt: { not: null },
-                fundsAvailableAt: { lte: now },
-                fundsReleasedAt: null,
-                OR: [
-                    { provider: { not: 'ASAAS' } },
-                    { providerStatus: { in: ['RECEIVED', 'RECEIVED_IN_CASH'] } },
-                ],
-                booking: {
-                    status: 'APPROVED',
-                    event: { hostId },
-                },
-            },
+            where: { ...releasableHostFunds(now), booking: { event: { hostId } } },
             select: { id: true },
             orderBy: { id: 'asc' },
             take: 100,
@@ -507,15 +517,20 @@ export class PrismaPaymentRepository implements PaymentRepository {
                 fundsReleasedAt: true,
                 provider: true,
                 providerStatus: true,
+                refundCompletedAt: true,
                 booking: {
                     select: {
                         status: true,
+                        cancellationSource: true,
                         event: { select: { hostId: true } },
                     },
                 },
             },
         });
 
+        const isPenalty = payment?.booking.status === 'CANCELLED'
+            && payment.booking.cancellationSource === 'PARTICIPANT'
+            && Boolean(payment.refundCompletedAt);
         if (
             !payment ||
             ![PaymentStatus.CONFIRMED, PaymentStatus.PARTIALLY_REFUNDED].includes(payment.status) ||
@@ -524,7 +539,7 @@ export class PrismaPaymentRepository implements PaymentRepository {
             payment.fundsAvailableAt > now ||
             payment.fundsReleasedAt ||
             (payment.provider === 'ASAAS' && !isProviderSettlementStatus(payment.providerStatus)) ||
-            payment.booking.status !== 'APPROVED' ||
+            (payment.booking.status !== 'APPROVED' && !isPenalty) ||
             payment.booking.event.hostId !== hostId
         ) {
             return 0;
@@ -561,7 +576,9 @@ export class PrismaPaymentRepository implements PaymentRepository {
                 userId: hostId,
                 amount,
                 type: 'CREDIT_EVENT_TICKET',
-                description: 'Pagamento de inscricao liberado apos o evento',
+                description: isPenalty
+                    ? 'Multa de cancelamento liberada apos o evento'
+                    : 'Pagamento de inscricao liberado apos o evento',
                 referenceId: paymentId,
             },
         });

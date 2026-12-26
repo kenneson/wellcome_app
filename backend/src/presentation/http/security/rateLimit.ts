@@ -66,7 +66,10 @@ export const DEFAULT_RATE_LIMIT_RULES: RateLimitRule[] = [
     { match: 'POST /billing', max: 10, windowMs: 10 * MINUTE },
     { match: 'POST /withdrawals', max: 5, windowMs: 60 * MINUTE },
     { match: 'POST /reports', max: 10, windowMs: 60 * MINUTE },
+    // First match wins: hosts scan a whole queue at the door, so this must come before /bookings.
+    { match: 'POST /bookings/validate-ticket', max: 120, windowMs: MINUTE },
     { match: 'POST /bookings', max: 60, windowMs: 10 * MINUTE },
+    { match: '/admin', max: 120, windowMs: MINUTE },
     { match: '/locations', max: 60, windowMs: MINUTE },
     { match: 'GET /events', max: 120, windowMs: MINUTE },
 ];
@@ -76,8 +79,9 @@ export function registerRateLimit(fastify: FastifyInstance, rules: RateLimitRule
 
     fastify.addHook('onRequest', async (request: FastifyRequest, reply: FastifyReply) => {
         if (request.method === 'OPTIONS') return;
-        const path = request.url.split('?')[0];
-        if (path.startsWith('/webhooks/')) return;
+        // The matched route, not the raw URL: the router decodes "/auth/%6Cogin", the raw URL does not.
+        const path = request.routeOptions.url;
+        if (!path || path.startsWith('/webhooks/')) return;
 
         const rule = limiter.findRule(request.method, path);
         if (!rule) return;
