@@ -1,5 +1,6 @@
 import { UserRepository } from '../../domain/repositories/UserRepository';
 import { User } from '../../domain/entities/User';
+import { guestCanSeeExactLocation, publicLocationLabel } from '../../domain/services/EventLocationPolicy';
 import { prisma } from '../database/prismaClient';
 import { KycStatus, RegistrationStatus, WithdrawalStatus } from '@prisma/client';
 import { mapUserProfileUpdate } from './mappers/UserProfileUpdateMapper';
@@ -14,9 +15,10 @@ export class PrismaUserRepository implements UserRepository {
                     include: {
                         event: {
                             include: {
-                                host: true
+                                host: { select: { id: true, fullName: true, avatarUrl: true } }
                             }
-                        }
+                        },
+                        payment: { select: { status: true } }
                     },
                     orderBy: {
                         createdAt: 'desc'
@@ -87,10 +89,17 @@ export class PrismaUserRepository implements UserRepository {
                     id: b.event.id,
                     title: b.event.title,
                     eventDate: b.event.eventDate,
-                    location: b.event.location,
+                    // This goes to the guest: no address before confirmation and only the host's public fields.
+                    location: guestCanSeeExactLocation(b.event, { status: b.status, paymentStatus: b.payment?.status })
+                        ? b.event.location
+                        : publicLocationLabel(b.event),
                     coverImageUrl: b.event.coverImageUrl,
                     hostId: b.event.hostId,
-                    host: b.event.host
+                    host: b.event.host ? {
+                        id: b.event.host.id,
+                        fullName: b.event.host.fullName,
+                        avatarUrl: b.event.host.avatarUrl
+                    } : undefined
                 } : undefined,
                 createdAt: b.createdAt,
                 updatedAt: b.updatedAt

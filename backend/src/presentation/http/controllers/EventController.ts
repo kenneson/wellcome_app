@@ -16,6 +16,7 @@ import {
     zodFieldErrors,
 } from '../../../application/validation/EventCreationSchema';
 import { EventCreationError } from '../../../application/errors/EventCreationError';
+import { guestCanSeeExactLocation } from '../../../domain/services/EventLocationPolicy';
 import { registrationHoldsCapacity } from '../../../domain/services/RegistrationPaymentPolicy';
 
 // Small radii would let anyone narrow down a host's home address.
@@ -194,9 +195,7 @@ export class EventController {
     serializeEvent(event: any, viewerId?: string) {
         const isHost = viewerId === event.hostId;
         const canSeeExactLocation = isHost || event.bookings?.some(
-            (booking: any) => booking.userId === viewerId
-                && booking.status === 'APPROVED'
-                && (Number(event.price) <= 0 || booking.paymentStatus === 'CONFIRMED')
+            (booking: any) => booking.userId === viewerId && guestCanSeeExactLocation(event, booking)
         );
         const viewerBookings = viewerId
             ? event.bookings?.filter((booking: any) => booking.userId === viewerId) ?? []

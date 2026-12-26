@@ -3,6 +3,7 @@ import fastifySwagger from '@fastify/swagger';
 import fastifySwaggerUi from '@fastify/swagger-ui';
 import { ChatService } from './application/services/ChatService';
 import { RegistrationRefundService } from './application/services/RegistrationRefundService';
+import { UnansweredRegistrationService } from './application/services/UnansweredRegistrationService';
 import Fastify from 'fastify';
 import { AddPaymentCardUseCase } from './application/use-cases/AddPaymentCardUseCase';
 import { ApproveRegistrationUseCase } from './application/use-cases/ApproveRegistrationUseCase';
@@ -205,10 +206,17 @@ const start = async () => {
         const webhookEventRepository = new PrismaWebhookEventRepository();
         const asaasPaymentService = new AsaasPaymentService();
         const registrationRefundService = new RegistrationRefundService(paymentRepository, asaasPaymentService, eventRepository);
+        const unansweredRegistrationService = new UnansweredRegistrationService(
+            eventRegistrationRepository,
+            sendNotificationUseCase,
+            process.env.AUTO_REFUND_UNANSWERED_REGISTRATIONS === 'true',
+        );
         let refundRun: Promise<void> | null = null;
         const reconcileRegistrationRefunds = () => {
             if (refundRun) return;
-            refundRun = registrationRefundService.reconcile()
+            refundRun = unansweredRegistrationService.reconcile()
+                .catch((error) => fastify.log.error({ err: error }, 'Unanswered registration reconciliation failed'))
+                .then(() => registrationRefundService.reconcile())
                 .catch((error) => fastify.log.error({ err: error }, 'Registration refund reconciliation failed'))
                 .finally(() => { refundRun = null; });
         };

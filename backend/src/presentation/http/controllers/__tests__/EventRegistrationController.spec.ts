@@ -51,3 +51,20 @@ describe('EventRegistrationController.create', () => {
         });
     });
 });
+
+describe('guest privacy in host answers', () => {
+    it.each(['approve', 'reject'] as const)('%s does not return contact data or push token', async (action) => {
+        (getAuthenticatedUserId as jest.Mock).mockResolvedValue('host-1');
+        const execute = jest.fn().mockResolvedValue({
+            id: 'b1', status: 'APPROVED',
+            user: { id: 'g1', fullName: 'Guest', phoneNumber: '48999990000', expoPushToken: 'ExponentPushToken[x]' },
+        });
+        const useCase = { execute } as any;
+        const controller = new EventRegistrationController({} as any, {} as any, useCase, useCase, {} as any);
+        const reply: any = { code: jest.fn(() => reply), send: jest.fn(() => reply) };
+
+        await controller[action]({ body: { registrationId: 'b1', reason: 'Lotado' } } as any, reply);
+
+        expect(reply.send).toHaveBeenCalledWith({ id: 'b1', status: 'APPROVED', user: { id: 'g1', fullName: 'Guest' } });
+    });
+});

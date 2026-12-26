@@ -4,6 +4,7 @@ import { ApproveRegistrationUseCase } from '../../../application/use-cases/Appro
 import { CancelEventRegistrationUseCase } from '../../../application/use-cases/CancelEventRegistrationUseCase';
 import { JoinEventUseCase } from '../../../application/use-cases/JoinEventUseCase';
 import { RejectRegistrationUseCase } from '../../../application/use-cases/RejectRegistrationUseCase';
+import { EventRegistration } from '../../../domain/entities/EventRegistration';
 import { EventRegistrationRepository } from '../../../domain/repositories/EventRegistrationRepository';
 import { UnauthorizedRequestError, getAuthenticatedUserId } from '../helpers/auth';
 
@@ -32,6 +33,13 @@ export class EventRegistrationController {
         private rejectRegistrationUseCase: RejectRegistrationUseCase,
         private eventRegistrationRepository: EventRegistrationRepository
     ) { }
+
+    /** Hosts talk to guests in the app chat: contact data and device tokens stay on the server. */
+    private toHostView(registration: EventRegistration) {
+        if (!registration.user) return registration;
+        const { phoneNumber: _phone, email: _email, expoPushToken: _token, ...user } = registration.user;
+        return { ...registration, user };
+    }
 
     async create(request: FastifyRequest, reply: FastifyReply) {
         try {
@@ -85,7 +93,7 @@ export class EventRegistrationController {
             const { registrationId } = approveRejectSchema.parse(request.body);
             const hostId = await getAuthenticatedUserId(request);
             const registration = await this.approveRegistrationUseCase.execute(registrationId, hostId);
-            return reply.send(registration);
+            return reply.send(this.toHostView(registration));
         } catch (error) {
             if (error instanceof UnauthorizedRequestError) {
                 return reply.code(401).send({ message: error.message });
@@ -114,7 +122,7 @@ export class EventRegistrationController {
                 return reply.code(400).send({ message: 'Reason is required for rejection' });
             }
             const registration = await this.rejectRegistrationUseCase.execute(registrationId, hostId, reason);
-            return reply.send(registration);
+            return reply.send(this.toHostView(registration));
         } catch (error) {
             if (error instanceof UnauthorizedRequestError) {
                 return reply.code(401).send({ message: error.message });

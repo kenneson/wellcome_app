@@ -72,6 +72,7 @@ margem Wellcome:    R$   8,00
 - O cancelamento/recusa e salvo primeiro, com a meta de reembolso (`refund_target_amount`) no pagamento; o reembolso no Asaas e solicitado em seguida e um worker repete a cada minuto ate atingir a meta (`refund_completed_at`).
 - Cancelamento pelo participante aprovado: devolucao integral com 7 dias ou mais de antecedencia; 50% com menos de 7 dias. Inscricao ainda nao aprovada pelo anfitriao e sempre devolvida integralmente.
 - O valor retido pela multa fica dividido proporcionalmente entre anfitriao (liquido) e Wellcome (taxa).
+- Inscricao paga sem resposta do anfitriao: expira com devolucao integral 48 horas depois do pagamento ou 24 horas antes do evento, o que vier primeiro. Pagamentos feitos perto do evento dao ao anfitriao ao menos 12 horas, sem passar do inicio. So age com `AUTO_REFUND_UNANSWERED_REGISTRATIONS=true`; desligado, apenas registra no log quantas inscricoes estao vencidas.
 - Recusa pelo anfitriao, pagamento sem vaga e cancelamento do evento: devolucao integral.
 - Enquanto o valor esta retido, o reembolso reduz o saldo retido.
 - Depois da liberacao, o reembolso debita o saldo disponivel e cria uma transacao de reversao.
@@ -102,6 +103,7 @@ APP_FEE_PERCENTAGE=10
 PAYMENT_PROCESSING_FEE_PAYER=PLATFORM
 PAYMENT_CHECKOUT_EXPIRATION_MINUTES=60
 REGISTRATION_PAYMENT_TTL_HOURS=24
+AUTO_REFUND_UNANSWERED_REGISTRATIONS=false
 HOST_FUNDS_HOLD_HOURS=24
 MIN_WITHDRAWAL_AMOUNT=50
 ```

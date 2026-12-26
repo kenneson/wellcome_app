@@ -2,6 +2,7 @@ import { CreateRegistrationDTO, EventRegistration } from '../../domain/entities/
 import {
     CapacityReconciliationAction,
     EventRegistrationRepository,
+    ExpiredRegistration,
 } from '../../domain/repositories/EventRegistrationRepository';
 import { RegistrationStatus } from '../../domain/value-objects/RegistrationStatus';
 import { EventAccessType } from '../../domain/value-objects/EventAccessType';
@@ -9,9 +10,81 @@ import {
     calculateRegistrationPaymentDueAt,
     registrationHoldsCapacity,
 } from '../../domain/services/RegistrationPaymentPolicy';
+import { hostResponseDeadline } from '../../domain/services/HostResponsePolicy';
 import { prisma } from '../database/prismaClient';
 
+// Only payments the refund worker can return: see PrismaPaymentRepository.listRefundCandidates.
+const REFUNDABLE_PENDING = {
+    status: RegistrationStatus.PENDING,
+    payment: {
+        provider: 'ASAAS',
+        providerPaymentId: { not: null },
+        status: { in: ['CONFIRMED', 'PARTIALLY_REFUNDED'] as Array<'CONFIRMED' | 'PARTIALLY_REFUNDED'> },
+        refundCompletedAt: null,
+    },
+};
+
+// capacityHeldAt is when we saw the payment; the provider's paidAt may carry only the date.
+function isOverdue(booking: {
+    capacityHeldAt: Date | null;
+    event: { eventDate: Date };
+    payment: { paidAt: Date | null; createdAt: Date } | null;
+}, now: Date): boolean {
+    if (!booking.payment) return false;
+    const paidSince = booking.capacityHeldAt ?? booking.payment.paidAt ?? booking.payment.createdAt;
+    return hostResponseDeadline(paidSince, booking.event.eventDate) <= now;
+}
+
 export class PrismaEventRegistrationRepository implements EventRegistrationRepository {
+    async listOverduePaidPending(now: Date): Promise<string[]> {
+        const rows = await prisma.booking.findMany({
+            where: REFUNDABLE_PENDING,
+            select: {
+                id: true,
+                capacityHeldAt: true,
+                event: { select: { eventDate: true } },
+                payment: { select: { paidAt: true, createdAt: true } },
+            },
+            orderBy: { createdAt: 'asc' },
+        });
+        return rows.filter((row) => isOverdue(row, now)).map((row) => row.id);
+    }
+
+    async expireUnanswered(registrationId: string, now: Date): Promise<ExpiredRegistration | null> {
+        return prisma.$transaction(async (tx) => {
+            const original = await tx.booking.findUnique({ where: { id: registrationId }, select: { eventId: true } });
+            if (!original) return null;
+            // Same lock as approval and rejection, so the host's answer and the expiry cannot both win.
+            await tx.$queryRaw`select id from public.events where id = cast(${original.eventId} as uuid) for update`;
+            const participant = { select: { id: true, expoPushToken: true } };
+            const booking = await tx.booking.findFirst({
+                where: { id: registrationId, ...REFUNDABLE_PENDING },
+                select: {
+                    capacityHeldAt: true,
+                    guest: participant,
+                    event: { select: { title: true, eventDate: true, host: participant } },
+                    payment: { select: { paidAt: true, createdAt: true } },
+                },
+            });
+            if (!booking || !isOverdue(booking, now)) return null;
+            await tx.booking.update({
+                where: { id: registrationId },
+                data: {
+                    status: RegistrationStatus.EXPIRED,
+                    capacityHeldAt: null,
+                    paymentDueAt: null,
+                    rejectionReason: 'Anfitrião não respondeu no prazo. Estorno automático pendente.',
+                },
+            });
+            return {
+                eventId: original.eventId,
+                eventTitle: booking.event.title,
+                guest: booking.guest,
+                host: booking.event.host,
+            };
+        });
+    }
+
     async cancelByParticipant(registrationId: string, data: {
         penaltyRate?: number;
         refundTargetAmount?: number;

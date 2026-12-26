@@ -7,7 +7,18 @@ export interface CapacityReconciliationAction {
     newStatus: string;
 }
 
+export interface ExpiredRegistration {
+    eventId: string;
+    eventTitle: string;
+    guest: { id: string; expoPushToken: string | null };
+    host: { id: string; expoPushToken: string | null };
+}
+
 export interface EventRegistrationRepository {
+    /** Ids of paid registrations still pending after the host response deadline. */
+    listOverduePaidPending?(now: Date): Promise<string[]>;
+    /** Expires one overdue registration, or returns null when it is no longer overdue. */
+    expireUnanswered?(registrationId: string, now: Date): Promise<ExpiredRegistration | null>;
     /** Cancels the booking and, when paid, stores its refund target in the same write. */
     cancelByParticipant?(registrationId: string, data: {
         penaltyRate?: number;
