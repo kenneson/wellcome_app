@@ -1,3 +1,5 @@
+import { VenueType } from './venue';
+
 export interface Dish {
     id: string;
     name: string;
@@ -14,6 +16,8 @@ export interface LocationDetails {
     latitude: number | null;
     longitude: number | null;
     confirmed: boolean;
+    venueType: VenueType | null;
+    venuePermissionConfirmed: boolean;
     facilities: string[];
     rules: string[];
 }

@@ -22,6 +22,7 @@ import React, { useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Platform, Share, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { KeyboardAwareScrollView } from '@/components/ui/KeyboardAwareScrollView';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { findVenue } from '@/entities/event/model/venue';
 import MapView, { Marker } from 'react-native-maps';
 import { friendlyErrorMessage } from '@/shared/lib/errorMessages';
 
@@ -313,6 +314,7 @@ export default function EventDetailsScreen() {
         return (idxA === -1 ? 999 : idxA) - (idxB === -1 ? 999 : idxB);
     });
 
+    const venue = findVenue(event.venueType);
     const hasPending = pendingRegistrationCount > 0;
     const bottomBarPadding = { paddingBottom: Math.max(insets.bottom, Spacing.lg) + Spacing.sm };
     const joinDisabled = isFull && !event.allowWaitlist;
@@ -659,6 +661,7 @@ export default function EventDetailsScreen() {
                     {/* Location */}
                     <View style={styles.section}>
                         <Text style={styles.sectionTitle}>Sobre o local</Text>
+                        {!!venue && <Text style={[styles.body, styles.venueLabel]}>{venue.badge}</Text>}
 
                         <View style={styles.mapBox}>
                             {mapCoordinate ? (
@@ -714,7 +717,7 @@ export default function EventDetailsScreen() {
                         >
                             <Ionicons name="location-outline" size={18} color={Palette.muted} />
                             <Text style={styles.addressText}>
-                                {event.location || event.host?.neighborhood}, Florianópolis
+                                {event.location || [event.city, event.state].filter(Boolean).join(' - ') || 'Local informado após a confirmação'}
                             </Text>
                             <Ionicons name="navigate-circle-outline" size={20} color={Palette.orangeDeep} />
                         </TouchableOpacity>
@@ -992,6 +995,7 @@ const styles = StyleSheet.create({
     section: { marginBottom: Spacing.xxl },
     sectionTitle: { fontSize: 18, fontWeight: '800', color: Palette.ink, marginBottom: Spacing.md },
     body: { fontSize: 15, lineHeight: 22, color: Palette.inkSoft },
+    venueLabel: { marginBottom: Spacing.md },
     card: {
         backgroundColor: Palette.surface,
         borderWidth: 1,

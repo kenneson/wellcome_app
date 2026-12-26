@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { EventCreationError } from '../errors/EventCreationError';
 import { EventDraftRepository } from '../../domain/repositories/EventDraftRepository';
 import { EventRepository } from '../../domain/repositories/EventRepository';
-import { createEventInputSchema, normalizeEventDraftPayload } from '../validation/EventCreationSchema';
+import { createEventInputSchema, normalizeEventDraftPayload, venueForStorage } from '../validation/EventCreationSchema';
 import { CreateEventUseCase } from './CreateEventUseCase';
 import { EventAccessType } from '../../domain/value-objects/EventAccessType';
 
@@ -64,9 +64,10 @@ export class ManageEventDraftsUseCase {
             throw new EventCreationError('PUBLISH_CONFLICT', 'Este rascunho já está sendo publicado', {}, 409);
         }
 
-        const body = createEventInputSchema.parse(normalizeEventDraftPayload(draft.payload));
+        const { venueType, venuePermissionConfirmed, ...body } = createEventInputSchema.parse(normalizeEventDraftPayload(draft.payload));
         const event = await this.createEvent.execute({
             ...body,
+            ...venueForStorage({ venueType, venuePermissionConfirmed }),
             hostId,
             creationKey: `event-draft:${draft.id}`,
             requiresApproval: body.accessType === EventAccessType.OPEN_WITH_APPROVAL,

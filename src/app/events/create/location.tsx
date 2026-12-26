@@ -3,22 +3,19 @@ import { BrandSheet, WellcomeBottomBar, WellcomeButton, WellcomeField } from '@/
 import { LocationAutocomplete } from '@/components/ui/LocationAutocomplete';
 import { LocationMap } from '@/components/ui/LocationMap';
 import { SelectionSection } from '@/components/ui/SelectionSection';
+import { VenueTypeSelector } from '@/components/ui/VenueTypeSelector';
 import { WizardProgress } from '@/components/ui/WizardProgress';
 import { KeyboardAwareScrollView } from '@/components/ui/KeyboardAwareScrollView';
+import { facilitiesFor } from '@/entities/event/model/venue';
 import { validateEventStep } from '@/features/create-event/model/eventCreationValidation';
 import { locationService } from '@/services/api/LocationService';
 import { useEventCreation } from '@/shared/context/EventCreationContext';
 import { Palette, Spacing } from '@/shared/constants/theme';
 import * as Location from 'expo-location';
 import { useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Alert, Linking, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 
-const FACILITIES = [
-    'Estacionamento para visitantes', 'Edifício com elevador', 'Ar condicionado',
-    'Próximo a pontos de ônibus ou metrô', 'Estacionamento rotativo próximo',
-    'Espaço para fumantes', 'Segurança privada', 'Rampas de acessibilidade',
-];
 const RULES = ['Não é permitido fumar', 'Barulho moderado', 'Não indicado para crianças', 'Não aceita animais'];
 
 export default function EventCreateLocation() {
@@ -29,6 +26,8 @@ export default function EventCreateLocation() {
     const [loadingGPS, setLoadingGPS] = useState(false);
     const [showSearchModal, setShowSearchModal] = useState(false);
     const [error, setError] = useState('');
+    const [venueError, setVenueError] = useState('');
+    const scrollRef = useRef<React.ElementRef<typeof KeyboardAwareScrollView>>(null);
 
     useEffect(() => setCurrentStep(2), [setCurrentStep]);
 
@@ -45,6 +44,7 @@ export default function EventCreateLocation() {
             latitude: result.lat,
             longitude: result.lon,
             confirmed: false,
+            venuePermissionConfirmed: false,
         });
         setError(complete
             ? ''
@@ -75,6 +75,12 @@ export default function EventCreateLocation() {
     const handleNext = async () => {
         const errors = validateEventStep(data, 2);
         if (Object.keys(errors).length > 0) {
+            const nextVenueError = errors.venueType ?? errors.venuePermissionConfirmed ?? '';
+            setVenueError(nextVenueError);
+            if (nextVenueError) {
+                scrollRef.current?.scrollToPosition(0, 0, true);
+                return;
+            }
             setError(Object.values(errors)[0]);
             if (errors.location) setShowSearchModal(true);
             return;
@@ -93,12 +99,28 @@ export default function EventCreateLocation() {
             <CreateEventHeader saveStatus={saveStatus} />
             <BrandSheet>
             <KeyboardAwareScrollView
+                ref={scrollRef}
                 contentContainerStyle={[styles.content, { paddingHorizontal: horizontalPadding }]}
                 keyboardShouldPersistTaps="handled"
                 style={styles.flex}
             >
                 <WizardProgress currentStep={2} />
                 <Text style={styles.title}>Onde será o evento?</Text>
+                <Text style={styles.subtitle}>Não precisa ser em casa. Vale salão do prédio, espaço alugado ou área aberta que permita o encontro.</Text>
+
+                <View style={styles.venue}>
+                    <VenueTypeSelector
+                        value={data.location.venueType}
+                        permissionConfirmed={data.location.venuePermissionConfirmed}
+                        onChange={(updates) => {
+                            updateLocation(updates);
+                            setVenueError('');
+                        }}
+                        error={venueError}
+                    />
+                </View>
+
+                <Text style={styles.sectionTitle}>Endereço</Text>
                 <Text style={styles.subtitle}>O endereço exato só será liberado para participantes autorizados.</Text>
 
                 <View style={styles.gpsButton}>
@@ -133,6 +155,7 @@ export default function EventCreateLocation() {
                             latitude: null,
                             longitude: null,
                             confirmed: false,
+                            venuePermissionConfirmed: false,
                         })}
                         multiline
                         textAlignVertical="top"
@@ -179,7 +202,7 @@ export default function EventCreateLocation() {
                 {!!error && <Text style={styles.error} accessibilityRole="alert">{error}</Text>}
 
                 <View style={styles.section}>
-                    <SelectionSection title="Facilidades do local" items={FACILITIES} selectedItems={data.location.facilities} onSelect={(item) => toggleListValue('facilities', item)} isMultiSelect variant="pill" />
+                    <SelectionSection title="Facilidades do local" items={facilitiesFor(data.location.venueType, data.location.facilities)} selectedItems={data.location.facilities} onSelect={(item) => toggleListValue('facilities', item)} isMultiSelect variant="pill" />
                 </View>
                 <View style={styles.section}>
                     <SelectionSection title="Regras do local" items={RULES} selectedItems={data.location.rules} onSelect={(item) => toggleListValue('rules', item)} isMultiSelect variant="pill" />
@@ -230,6 +253,14 @@ const styles = StyleSheet.create({
         color: Palette.inkSoft,
         marginTop: Spacing.xs,
         marginBottom: Spacing.xl,
+    },
+    venue: {
+        marginBottom: Spacing.xxl,
+    },
+    sectionTitle: {
+        fontSize: 18,
+        fontWeight: '800',
+        color: Palette.ink,
     },
     gpsButton: {
         marginBottom: Spacing.md,

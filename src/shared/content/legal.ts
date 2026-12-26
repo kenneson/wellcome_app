@@ -18,7 +18,7 @@ export const LEGAL_DOCUMENTS: Record<LegalDocumentKey, LegalDocument> = {
     terms: {
         eyebrow: 'TERMOS DE USO',
         title: 'Regras claras para participantes e anfitriões.',
-        updatedAt: '23 de agosto de 2026',
+        updatedAt: '26 de dezembro de 2026',
         introduction: 'Ao criar uma conta ou usar a Wellcome, você concorda com estas regras e com as políticas apresentadas no aplicativo.',
         sections: [
             {
@@ -45,7 +45,7 @@ export const LEGAL_DOCUMENTS: Record<LegalDocumentKey, LegalDocument> = {
             {
                 title: 'Responsabilidades',
                 paragraphs: [
-                    'O anfitrião deve publicar informações verdadeiras, cumprir as condições anunciadas e observar normas sanitárias, fiscais e de segurança. Depois da primeira venda, preço, data, local, capacidade e outras condições essenciais ficam protegidos contra alterações.',
+                    'O anfitrião deve publicar informações verdadeiras, cumprir as condições anunciadas e observar normas sanitárias, fiscais e de segurança. Também deve ter permissão para usar o lugar e cobrar pelo evento, seja em condomínio, espaço alugado ou área pública. Depois da primeira venda, preço, data, local, capacidade e outras condições essenciais ficam protegidos contra alterações.',
                     'Participantes devem respeitar as regras do evento e a comunidade. Fraude, assédio, discriminação, violência ou tentativa de burlar a plataforma podem resultar em bloqueio da conta e outras medidas cabíveis.',
                 ],
             },
@@ -98,14 +98,14 @@ export const LEGAL_DOCUMENTS: Record<LegalDocumentKey, LegalDocument> = {
     protection: {
         eyebrow: 'PROTEÇÃO WELLCOME',
         title: 'Mais segurança quando tudo acontece no app.',
-        updatedAt: '23 de agosto de 2026',
+        updatedAt: '26 de dezembro de 2026',
         introduction: 'A Proteção Wellcome reúne controles financeiros e operacionais que só funcionam quando inscrição e pagamento são feitos dentro da plataforma.',
         sections: [
             {
                 title: 'O que você recebe',
                 paragraphs: [],
                 bullets: [
-                    'Aprovação do anfitrião antes do pagamento em eventos moderados.',
+                    'Devolução integral se o anfitrião recusar sua inscrição em um evento com aprovação.',
                     'Registro verificável do pagamento, cancelamento e eventual reembolso.',
                     'Saldo do anfitrião retido até 24 horas após o evento.',
                     'Expiração automática de vagas não pagas e promoção por ordem da lista de espera.',

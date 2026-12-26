@@ -1,5 +1,6 @@
 import { EventCreationState } from '@/entities/event/model/types';
 import { Event } from '@/entities/event/types';
+import { findVenue } from '@/entities/event/model/venue';
 import { API_URL } from '@/shared/config/api';
 import { supabase } from '@/shared/lib/supabase';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -128,6 +129,8 @@ class EventDraftService {
                 latitude: Number.isFinite(location.latitude) ? location.latitude : null,
                 longitude: Number.isFinite(location.longitude) ? location.longitude : null,
                 confirmed: location.confirmed === true,
+                venueType: findVenue(location.venueType)?.value ?? null,
+                venuePermissionConfirmed: location.venuePermissionConfirmed === true,
                 facilities: Array.isArray(location.facilities) ? location.facilities : [],
                 rules: Array.isArray(location.rules) ? location.rules : [],
             },

@@ -80,6 +80,8 @@ model Event {
   imageGallery          String[]           @default([]) @map("image_gallery")
   latitude              Float?
   longitude             Float?
+  venueType             String?            @map("venue_type")
+  venuePermissionConfirmedAt DateTime?     @map("venue_permission_confirmed_at") @db.Timestamptz(6)
   price                 Decimal?           @default(0) @db.Decimal
   eventType             String?            @map("event_type")
   cuisineTypes          String[]           @default([]) @map("cuisine_types")

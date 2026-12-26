@@ -15,7 +15,7 @@
 - Signup now requires explicit acceptance of the Terms of Use and Privacy Policy for e-mail and Google registration.
 - The landing project now includes a public account-deletion instructions page.
 - Production no longer silently falls back to the Asaas sandbox URL.
-- Paid moderated events now require host approval before payment.
+- Paid moderated events charge first and hold the seat while the host decides; a refusal refunds in full.
 - Host funds stay retained until 24 hours after the event and refunds preserve financial history.
 - KYC no longer blocks participants; paid hosting and withdrawals still require manual approval.
 - Profile column grants prevent clients from changing wallet, role, payout, or KYC decision fields.

@@ -13,10 +13,12 @@ import {
     DISH_CATEGORIES,
     EVENT_TYPES,
     QUESTION_TYPES,
+    venueForStorage,
     zodFieldErrors,
 } from '../../../application/validation/EventCreationSchema';
 import { EventCreationError } from '../../../application/errors/EventCreationError';
 import { guestCanSeeExactLocation } from '../../../domain/services/EventLocationPolicy';
+import { VENUE_TYPES } from '../../../domain/services/VenuePolicy';
 import { registrationHoldsCapacity } from '../../../domain/services/RegistrationPaymentPolicy';
 
 // Small radii would let anyone narrow down a host's home address.
@@ -40,6 +42,8 @@ const updateEventSchema = z.object({
     state: z.string().trim().min(2).max(80).optional(),
     latitude: z.number().min(-90).max(90).optional(),
     longitude: z.number().min(-180).max(180).optional(),
+    venueType: z.enum(VENUE_TYPES).optional(),
+    venuePermissionConfirmed: z.boolean().optional(),
     coverImageUrl: z.string().url().optional(),
     imageGallery: z.array(z.string().url()).max(8).optional(),
     eventType: z.enum(EVENT_TYPES).optional(),
@@ -77,13 +81,14 @@ export class EventController {
 
     async create(request: FastifyRequest, reply: FastifyReply) {
         try {
-            const body = createEventInputSchema.parse(request.body);
+            const { venueType, venuePermissionConfirmed, ...body } = createEventInputSchema.parse(request.body);
             const hostId = await getAuthenticatedUserId(request);
             const rawCreationKey = request.headers['idempotency-key'];
             const creationKey = Array.isArray(rawCreationKey) ? rawCreationKey[0] : rawCreationKey;
             
             const event = await this.createEventUseCase.execute({
                 ...body,
+                ...venueForStorage({ venueType, venuePermissionConfirmed }),
                 hostId,
                 creationKey: creationKey?.trim() || null,
                 requiresApproval: body.accessType === EventAccessType.OPEN_WITH_APPROVAL,
@@ -229,6 +234,8 @@ export class EventController {
             locationNeedsReview: !event.city || !event.state,
             latitude: canSeeExactLocation ? event.latitude : null,
             longitude: canSeeExactLocation ? event.longitude : null,
+            venueType: event.venueType ?? null,
+            venuePermissionConfirmed: isHost ? Boolean(event.venuePermissionConfirmedAt) : undefined,
             distanceKm: event.distanceKm,
             coverImageUrl: event.coverImageUrl,
             imageGallery: event.imageGallery,
@@ -286,10 +293,9 @@ export class EventController {
     async update(request: FastifyRequest, reply: FastifyReply) {
         const { id } = request.params as { id: string };
         try {
-            const body = updateEventSchema.parse(request.body);
+            const { venuePermissionConfirmed, ...updateData } = updateEventSchema.parse(request.body);
             const hostId = await getAuthenticatedUserId(request);
-            const updateData = body;
-            const event = await this.updateEventUseCase.execute(id, hostId, updateData);
+            const event = await this.updateEventUseCase.execute(id, hostId, updateData, venuePermissionConfirmed);
             return reply.send(this.serializeEvent(event, hostId));
         } catch (error) {
             if (error instanceof UnauthorizedRequestError) {

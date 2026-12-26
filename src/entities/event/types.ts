@@ -1,3 +1,5 @@
+import { VenueType } from './model/venue';
+
 export enum EventAccessType {
     OPEN = 'OPEN',
     OPEN_WITH_APPROVAL = 'OPEN_WITH_APPROVAL',
@@ -81,6 +83,8 @@ export interface Event {
     latitude?: number | null;
     longitude?: number | null;
     distanceKm?: number;
+    venueType?: VenueType | null;
+    venuePermissionConfirmed?: boolean;
     coverImageUrl?: string | null;
     imageGallery?: string[];
     eventType?: string;
