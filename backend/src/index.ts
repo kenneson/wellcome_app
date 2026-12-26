@@ -90,7 +90,9 @@ const fastify = Fastify({
             'req.body.creditCard.ccv',
         ],
     },
-    trustProxy: 1,
+    // Easypanel's proxy reaches the container over the private Docker network. A direct client
+    // comes from a public address, so its X-Forwarded-For is ignored by the rate limiter.
+    trustProxy: ['loopback', 'uniquelocal'],
     routerOptions: { ignoreTrailingSlash: true },
 });
 
