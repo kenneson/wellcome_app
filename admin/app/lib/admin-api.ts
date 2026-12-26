@@ -26,18 +26,39 @@ export async function hasSecondFactor() {
   return data.currentLevel === 'aal2';
 }
 
-export async function ensureAdminSession() {
+async function requestAdminContext() {
   const token = await getAdminAccessToken();
   if (!token) {
     return null;
   }
 
   const config = getPublicConfig();
-  const response = await fetch(joinUrl(config.apiUrl, '/admin/me'), {
+  return fetch(joinUrl(config.apiUrl, '/admin/me'), {
     headers: {
       Authorization: `Bearer ${token}`,
     },
   });
+}
+
+/** Tells an administrator apart from an app user before the second factor is given. */
+export async function isAdminAccount() {
+  const response = await requestAdminContext();
+  if (!response) return false;
+  if (response.ok) return true;
+  if (response.status === 401) return false;
+  if (response.status === 403) {
+    const body = await response.json().catch(() => null);
+    return body?.message === 'Second factor is required';
+  }
+
+  throw new Error('Falha ao validar acesso admin');
+}
+
+export async function ensureAdminSession() {
+  const response = await requestAdminContext();
+  if (!response) {
+    return null;
+  }
 
   // With ADMIN_REQUIRE_MFA on, the API refuses until the second factor is given.
   if (response.status === 401 || response.status === 403) {
