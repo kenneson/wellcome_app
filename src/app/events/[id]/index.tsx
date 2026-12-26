@@ -10,7 +10,7 @@ import { reviewService } from '@/services/api/ReviewService';
 import { DEFAULT_AVATAR_PLACEHOLDER, DEFAULT_PLACEHOLDER_IMAGE } from '@/shared/lib/styles';
 import { supabase } from '@/shared/lib/supabase';
 import { isEventRegistrationClosed } from '@/shared/lib/eventAvailability';
-import { formatPrice } from '@/utils/formatters';
+import { formatPrice, formatSpotsAvailable } from '@/utils/formatters';
 import { getOptimizedImageUrl } from '@/utils/imageOptimizer';
 import { AppIcon as Ionicons } from '@/components/ui/icon';
 import { BorderRadius, Elevation, Palette, Spacing } from '@/shared/constants/theme';
@@ -26,6 +26,9 @@ import { findVenue } from '@/entities/event/model/venue';
 import MapView, { Marker } from 'react-native-maps';
 import { openLogin } from '@/shared/lib/navigation';
 import { friendlyErrorMessage } from '@/shared/lib/errorMessages';
+import { LoadErrorState } from '@/components/ui/LoadErrorState';
+import { BrandSheet, BrandStackHeader } from '@/components/ui/wellcome';
+import { notify } from '@/shared/lib/notify';
 
 // Map facilities/rules to icons/labels
 const FACILITY_ICONS: Record<string, { icon: string, label: string }> = {
@@ -43,6 +46,14 @@ const RULE_ICONS: Record<string, { icon: string, label: string, positive: boolea
     'no_smoking': { icon: 'close-circle-outline', label: 'Não é permitido fumar', positive: false },
     'no_pets': { icon: 'close-circle-outline', label: 'Não aceito animais', positive: false },
     'no_shoes': { icon: 'footsteps-outline', label: 'Retirar sapatos ao entrar', positive: true },
+};
+
+const DISH_CATEGORY_LABELS: Record<string, string> = {
+    ENTRADA: 'Entrada',
+    PRATO_PRINCIPAL: 'Prato principal',
+    SOBREMESA: 'Sobremesa',
+    BEBIDA: 'Bebida',
+    OUTROS: 'Outros',
 };
 
 export default function EventDetailsScreen() {
@@ -114,12 +125,11 @@ export default function EventDetailsScreen() {
             console.error(error);
             // A failed background refresh keeps what is already on the screen.
             if (quiet) return;
-            Alert.alert('Erro', 'Não foi possível carregar o evento.');
-            router.back();
+            // Without anything to show, the screen offers to try again.
         } finally {
             setLoading(false);
         }
-    }, [id, router]);
+    }, [id]);
 
     useFocusEffect(React.useCallback(() => {
         if (id) void fetchEventDetails();
@@ -130,7 +140,7 @@ export default function EventDetailsScreen() {
     async function handleJoin() {
         if (!event) return;
         if (registrationClosed) {
-            Alert.alert('Inscrições encerradas', 'O prazo para participar deste evento terminou.');
+            notify.info('Inscrições encerradas', 'O prazo para participar deste evento terminou.');
             return;
         }
         if (!currentUserId) {
@@ -148,7 +158,7 @@ export default function EventDetailsScreen() {
             await fetchEventDetails();
             router.push(`/events/${id}/join`);
         } catch (error: any) {
-            Alert.alert('Erro', friendlyErrorMessage(error, 'Não foi possível liberar a vaga vencida.'));
+            notify.error(friendlyErrorMessage(error, 'Não foi possível liberar a vaga vencida.'));
         } finally {
             setJoining(false);
         }
@@ -174,10 +184,10 @@ export default function EventDetailsScreen() {
                 if (supported) {
                     await Linking.openURL(url);
                 } else {
-                    Alert.alert('Erro', 'Não foi possível abrir o mapa.');
+                    notify.error('Não foi possível abrir o mapa.');
                 }
             } catch (error) {
-                Alert.alert('Erro', 'Ocorreu um erro ao tentar abrir o mapa.');
+                notify.error('Não foi possível abrir o mapa.');
             }
         }
     };
@@ -189,7 +199,7 @@ export default function EventDetailsScreen() {
             const conversation = await chatService.open(event.id);
             router.push(`/messages/${conversation.id}` as any);
         } catch (error: any) {
-            Alert.alert('Não foi possível abrir o chat', friendlyErrorMessage(error, 'Tente novamente.'));
+            notify.error('Não foi possível abrir o chat', friendlyErrorMessage(error, 'Tente novamente.'));
         } finally {
             setJoining(false);
         }
@@ -217,10 +227,10 @@ export default function EventDetailsScreen() {
                 comment
             });
             
-            Alert.alert('Sucesso', 'Sua avaliação foi enviada!');
+            notify.success('Avaliação enviada', 'Obrigado por contar como foi.');
             await fetchEventDetails();
         } catch (error: any) {
-            Alert.alert('Erro', friendlyErrorMessage(error, 'Não foi possível enviar a avaliação'));
+            notify.error(friendlyErrorMessage(error, 'Não foi possível enviar a avaliação'));
         } finally {
             setSubmittingReview(false);
         }
@@ -243,7 +253,7 @@ export default function EventDetailsScreen() {
                             await reviewService.delete(reviewId, currentUserId);
                             await fetchEventDetails();
                         } catch (error: any) {
-                            Alert.alert('Erro', 'Não foi possível excluir a avaliação');
+                            notify.error('Não foi possível excluir a avaliação');
                         } finally {
                             setLoading(false);
                         }
@@ -261,7 +271,16 @@ export default function EventDetailsScreen() {
         );
     }
 
-    if (!event) return null;
+    if (!event) {
+        return (
+            <View style={styles.screen}>
+                <BrandStackHeader eyebrow="EVENTO" title="Detalhes do evento" />
+                <BrandSheet>
+                    <LoadErrorState title="Não foi possível carregar o evento" onRetry={() => void fetchEventDetails()} />
+                </BrandSheet>
+            </View>
+        );
+    }
 
     const date = new Date(event.eventDate);
     const spotsAvailable = Math.max(0, event.maxGuests - participantCount);
@@ -314,7 +333,7 @@ export default function EventDetailsScreen() {
         return acc;
     }, {});
 
-    const categoryOrder = ['ENTRADA', 'PRATO_PRINCIPAL', 'SOBREMESA', 'BEBIDA'];
+    const categoryOrder = Object.keys(DISH_CATEGORY_LABELS);
     const sortedCategories = Object.keys(groupedDishes || {}).sort((a, b) => {
         const idxA = categoryOrder.indexOf(a);
         const idxB = categoryOrder.indexOf(b);
@@ -470,11 +489,8 @@ export default function EventDetailsScreen() {
                             <View style={styles.tileIcon}>
                                 <Ionicons name="people-outline" size={20} color={Palette.orangeDeep} />
                             </View>
-                            <Text style={styles.tileTitle}>{event.maxGuests} lugares</Text>
-                            <View style={styles.inlineRow}>
-                                <Text style={styles.tileAccent}>{spotsAvailable} disponíveis</Text>
-                                <Ionicons name="information-circle-outline" size={12} color={Palette.orangeDeep} />
-                            </View>
+                            <Text style={styles.tileTitle}>{event.maxGuests} {event.maxGuests === 1 ? 'lugar' : 'lugares'}</Text>
+                            <Text style={styles.tileAccent}>{formatSpotsAvailable(participantCount, event.maxGuests)}</Text>
                         </View>
 
                         {/* Price */}
@@ -483,7 +499,7 @@ export default function EventDetailsScreen() {
                                 <Ionicons name="cash-outline" size={20} color={Palette.orangeDeep} />
                             </View>
                             <Text style={styles.tilePrice}>{formatPrice(event.price)}</Text>
-                            <Text style={styles.tileMeta}>por convidado</Text>
+                            <Text style={styles.tileMeta}>{isPaidEvent ? 'por convidado' : 'inscrição sem custo'}</Text>
                         </View>
 
                         {/* Type/Time */}
@@ -510,7 +526,7 @@ export default function EventDetailsScreen() {
                             <Text style={styles.tileMeta}>
                                 {event.reservationDeadline
                                     ? `Reservas até ${new Date(event.reservationDeadline).toLocaleDateString('pt-BR', { day: 'numeric', month: '2-digit' })}`
-                                    : 'Sem prazo'}
+                                    : 'Reservas até o início'}
                             </Text>
                         </View>
                     </View>
@@ -532,7 +548,7 @@ export default function EventDetailsScreen() {
                                         <View key={category} style={styles.menuCategory}>
                                             <View style={styles.menuDot} />
                                             <Text style={styles.menuCategoryLabel}>
-                                                {category.replace('_', ' ')}
+                                                {DISH_CATEGORY_LABELS[category] ?? category}
                                             </Text>
                                             <View style={styles.menuDishes}>
                                                 {groupedDishes[category].map((dish: any, dishIdx: number) => (
@@ -560,7 +576,7 @@ export default function EventDetailsScreen() {
                                     </View>
                                 ))}
                                 {(!event.dietaryOptions || event.dietaryOptions.length === 0) && (
-                                    <Text style={styles.emptyTextSmall}>Nenhuma opção dietética específica informada.</Text>
+                                    <Text style={styles.emptyTextSmall}>O anfitrião não informou opções para restrições alimentares.</Text>
                                 )}
                             </View>
                         </View>
@@ -568,7 +584,7 @@ export default function EventDetailsScreen() {
 
                     {/* Host Full Profile */}
                     <View style={styles.section}>
-                        <Text style={styles.sectionTitle}>Seu anfitrião(a)</Text>
+                        <Text style={styles.sectionTitle}>Quem recebe</Text>
                         <View style={styles.card}>
                             <View style={styles.hostHeader}>
                                 <View style={[styles.inlineRow, styles.flex]}>
@@ -584,7 +600,7 @@ export default function EventDetailsScreen() {
                                         </Text>
                                         {event.host?.isSuperhost && (
                                             <View style={styles.superhostPill}>
-                                                <Text style={styles.superhostText}>SUPERHOST</Text>
+                                                <Text style={styles.superhostText}>DESTAQUE</Text>
                                             </View>
                                         )}
                                     </View>
@@ -697,29 +713,25 @@ export default function EventDetailsScreen() {
                                     </TouchableOpacity>
                                 </>
                             ) : (
-                                <TouchableOpacity
-                                    style={styles.mapPlaceholder}
-                                    activeOpacity={0.9}
-                                    onPress={openMaps}
-                                    accessibilityRole="button"
-                                    accessibilityLabel="Local exato disponível após confirmação"
-                                >
-                                    <Ionicons name="map" size={36} color={Palette.subtle} />
-                                    <Text style={styles.mapPlaceholderText}>Local exato disponível após confirmação</Text>
-                                </TouchableOpacity>
+                                <View style={styles.mapPlaceholder}>
+                                    <Ionicons name="map" size={36} color={Palette.muted} />
+                                    <Text style={styles.mapPlaceholderText}>O endereço exato aparece depois da confirmação</Text>
+                                </View>
                             )}
                         </View>
 
                         <TouchableOpacity
                             onPress={openMaps}
+                            disabled={!mapCoordinate}
                             style={styles.addressRow}
-                            accessibilityRole="button"
+                            accessibilityRole={mapCoordinate ? 'button' : 'text'}
+                            accessibilityHint={mapCoordinate ? 'Abre no aplicativo de mapas' : undefined}
                         >
                             <Ionicons name="location-outline" size={18} color={Palette.muted} />
                             <Text style={styles.addressText}>
                                 {event.location || [event.city, event.state].filter(Boolean).join(' - ') || 'Local informado após a confirmação'}
                             </Text>
-                            <Ionicons name="navigate-circle-outline" size={20} color={Palette.orangeDeep} />
+                            {mapCoordinate ? <Ionicons name="navigate-circle-outline" size={20} color={Palette.orangeDeep} /> : null}
                         </TouchableOpacity>
 
                         <View style={styles.amenities}>
@@ -1063,7 +1075,7 @@ const styles = StyleSheet.create({
     hostName: { fontSize: 17, fontWeight: '800', color: Palette.ink, marginBottom: 4 },
     superhostPill: {
         alignSelf: 'flex-start',
-        backgroundColor: Palette.orange,
+        backgroundColor: Palette.orangeDeep,
         borderRadius: BorderRadius.full,
         paddingHorizontal: Spacing.sm,
         paddingVertical: 2,
@@ -1137,7 +1149,7 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
         gap: Spacing.sm,
         borderRadius: BorderRadius.full,
-        backgroundColor: Palette.orange,
+        backgroundColor: Palette.orangeDeep,
         paddingHorizontal: Spacing.xl,
     },
     primaryButtonText: { fontSize: 16, fontWeight: '800', color: '#FFFFFF' },

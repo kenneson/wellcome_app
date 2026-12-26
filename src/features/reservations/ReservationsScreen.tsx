@@ -19,6 +19,8 @@ import {
     TouchableOpacity,
     View,
 } from 'react-native';
+import { isPaymentPending } from '@/shared/lib/registrationFlow';
+import { notify } from '@/shared/lib/notify';
 
 type Segment = 'upcoming' | 'past';
 
@@ -32,6 +34,8 @@ const STATUS_STYLE: Record<string, { label: string; background: string; color: s
     CANCELLED: { label: 'CANCELADA', background: Palette.track, color: Palette.inkSoft },
     EXPIRED: { label: 'PRAZO EXPIRADO', background: Palette.track, color: Palette.inkSoft },
 };
+
+const PAYMENT_PENDING_STYLE = { label: 'PAGAMENTO PENDENTE', background: Palette.dangerSoft, color: Palette.danger };
 
 function eventTime(booking: any) {
     const time = new Date(booking.event?.eventDate ?? '').getTime();
@@ -98,8 +102,9 @@ export default function ReservationsScreen() {
                         try {
                             await registrationService.cancelBooking(eventId, userId);
                             await refetch();
+                            notify.success('Reserva cancelada');
                         } catch {
-                            Alert.alert('Erro', 'Não foi possível cancelar. Tente novamente.');
+                            notify.error('Não foi possível cancelar', 'Tente novamente.');
                         } finally {
                             setCancellingId(null);
                         }
@@ -161,6 +166,7 @@ export default function ReservationsScreen() {
                                 cancelling={cancellingId === item.id}
                                 onOpen={() => router.push(`/events/${item.event?.id}`)}
                                 onTicket={() => router.push(`/events/${item.event?.id}/ticket`)}
+                                onPay={() => router.push(`/events/${item.event?.id}/payment?bookingId=${item.id}`)}
                                 onReview={() => router.push(`/events/${item.event?.id}/review` as any)}
                                 onCancel={() => handleCancel(item)}
                             />
@@ -203,13 +209,15 @@ type ReservationCardProps = {
     cancelling: boolean;
     onOpen: () => void;
     onTicket: () => void;
+    onPay: () => void;
     onReview: () => void;
     onCancel: () => void;
 };
 
-function ReservationCard({ booking, isPast, now, cancelling, onOpen, onTicket, onReview, onCancel }: ReservationCardProps) {
+function ReservationCard({ booking, isPast, now, cancelling, onOpen, onTicket, onPay, onReview, onCancel }: ReservationCardProps) {
     const event = booking.event ?? {};
-    const status = STATUS_STYLE[booking.status] ?? { label: String(booking.status ?? ''), background: Palette.track, color: Palette.inkSoft };
+    const paymentPending = !isPast && isPaymentPending(booking, now);
+    const status = paymentPending ? PAYMENT_PENDING_STYLE : STATUS_STYLE[booking.status] ?? { label: String(booking.status ?? ''), background: Palette.track, color: Palette.inkSoft };
     const approved = booking.status === 'APPROVED';
     const canCancel = !isPast && ACTIVE_STATUSES.has(booking.status);
     const canReview = isPast && approved && (eventTime(booking) ?? Infinity) < now;
@@ -243,10 +251,13 @@ function ReservationCard({ booking, isPast, now, cancelling, onOpen, onTicket, o
             </TouchableOpacity>
 
             <View style={styles.cardActions}>
-                {!isPast && approved && (
+                {paymentPending && (
+                    <ActionButton label="Pagar agora" icon="card-outline" variant="primary" onPress={onPay} grow={2} />
+                )}
+                {!isPast && !paymentPending && approved && (
                     <ActionButton label="Ver ingresso" icon="qr-code-outline" variant="primary" onPress={onTicket} grow={2} />
                 )}
-                {!isPast && !approved && (
+                {!isPast && !paymentPending && !approved && (
                     <ActionButton label="Ver detalhes" variant="outline" onPress={onOpen} grow={2} />
                 )}
                 {canReview && (
@@ -404,8 +415,8 @@ const styles = StyleSheet.create({
         backgroundColor: Palette.surface,
     },
     actionPrimary: {
-        backgroundColor: Palette.orange,
-        borderColor: Palette.orange,
+        backgroundColor: Palette.orangeDeep,
+        borderColor: Palette.orangeDeep,
     },
     actionDanger: {
         borderColor: Palette.dangerLine,
@@ -450,7 +461,7 @@ const styles = StyleSheet.create({
         paddingHorizontal: Spacing.xxl,
         marginTop: Spacing.sm,
         borderRadius: BorderRadius.full,
-        backgroundColor: Palette.orange,
+        backgroundColor: Palette.orangeDeep,
         alignItems: 'center',
         justifyContent: 'center',
     },

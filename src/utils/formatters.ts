@@ -3,6 +3,16 @@
  */
 
 /**
+ * Formats an amount of money, also when it is zero (e.g., "R$ 1.240,50")
+ */
+export const formatCurrency = (value: number | string | null | undefined): string => {
+    const amount = Number(value);
+    const [whole, cents] = Math.abs(Number.isFinite(amount) ? amount : 0).toFixed(2).split('.');
+    const sign = amount < 0 ? '-' : '';
+    return `${sign}R$ ${whole.replace(/\B(?=(\d{3})+(?!\d))/g, '.')},${cents}`;
+};
+
+/**
  * Formats a price value to Brazilian Real currency format
  * @param price - The price value (number or string)
  * @returns Formatted price string (e.g., "R$ 45,00" or "Grátis")
@@ -13,7 +23,7 @@ export const formatPrice = (price: number | string | null | undefined): string =
     const numPrice = Number(price);
     if (isNaN(numPrice) || numPrice <= 0) return 'Grátis';
     
-    return `R$ ${numPrice.toFixed(2).replace('.', ',')}`;
+    return formatCurrency(numPrice);
 };
 
 /**

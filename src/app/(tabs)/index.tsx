@@ -1,7 +1,9 @@
 import { EnhancedEventCard } from '@/components/ui/EnhancedEventCard';
 import { FilterCriteria, FilterModal } from '@/components/ui/events/FilterModal';
 import { AppIcon as Ionicons } from '@/components/ui/icon';
-import { LocationAutocomplete } from '@/components/ui/LocationAutocomplete';
+import { CityPicker } from '@/components/ui/CityPicker';
+import { readFeedCity, rememberFeedCity } from '@/shared/lib/feedCity';
+import type { Municipality } from '@/shared/lib/municipalities';
 import { BrandHeader, BrandSheet, HeaderIconButton } from '@/components/ui/wellcome';
 import { useBlockedIds } from '@/hooks/useBlockedIds';
 import { useMyProfile } from '@/hooks/useMyProfile';
@@ -10,6 +12,8 @@ import { eventService } from '@/services/api/EventService';
 import { BorderRadius, Dimensions, Palette, Spacing } from '@/shared/constants/theme';
 import { supabase } from '@/shared/lib/supabase';
 import { openLogin } from '@/shared/lib/navigation';
+import { isPaymentPending } from '@/shared/lib/registrationFlow';
+import { notify } from '@/shared/lib/notify';
 import { formatFirstName } from '@/utils/formatters';
 import * as Location from 'expo-location';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -17,6 +21,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Linking,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -94,16 +99,15 @@ export default function HomeScreen() {
     await getLocation(DEFAULT_FILTERS);
   }
 
-  async function getLocation(appliedFilters: FilterCriteria = filters) {
+  /** Tells if the feed is now using the phone's location. */
+  async function getLocation(appliedFilters: FilterCriteria = filters): Promise<boolean> {
     try {
       setLoadingLocation(true);
       const { status } = await Location.requestForegroundPermissionsAsync();
 
       if (status !== 'granted') {
-        setEvents([]);
-        setEventsError(null);
-        setLoadingEvents(false);
-        return;
+        await showRememberedCity(appliedFilters);
+        return false;
       }
 
       const currentPosition = await Location.getCurrentPositionAsync({});
@@ -139,43 +143,49 @@ export default function HomeScreen() {
       setLocationCity(currentCity);
       setLocationCoords(coords);
       await getEvents(coords, currentCity, appliedFilters);
+      return true;
     } catch {
-      setEvents([]);
-      setEventsError('Não foi possível obter sua localização.');
-      setLoadingEvents(false);
+      await showRememberedCity(appliedFilters);
+      return false;
     } finally {
       setLoadingLocation(false);
     }
   }
 
-  const handleSelectCity = async (
-    municipality: { name: string; fullName: string },
-    coords?: FeedCoordinates
-  ) => {
-    try {
-      setLoadingLocation(true);
-      let selectedCoords = coords;
-
-      if (!selectedCoords) {
-        const geocoded = await eventService.geocodeLocation(municipality.fullName);
-        if (geocoded.latitude !== null && geocoded.longitude !== null) {
-          selectedCoords = { lat: geocoded.latitude, lon: geocoded.longitude };
-        }
-      }
-
-      if (!selectedCoords) {
-        Alert.alert('Cidade não encontrada', 'Não conseguimos localizar essa cidade. Tente novamente.');
-        return;
-      }
-
-      setLocation(municipality.fullName);
-      setLocationCity(municipality.name);
-      setLocationCoords(selectedCoords);
-      setShowLocationModal(false);
-      await getEvents(selectedCoords, municipality.name, filters);
-    } finally {
-      setLoadingLocation(false);
+  /** Without the phone's location, the feed keeps the city on screen or the last one chosen by hand. */
+  async function showRememberedCity(appliedFilters: FilterCriteria) {
+    if (locationCoords && locationCity) return;
+    const city = await readFeedCity();
+    if (!city) {
+      await getEvents(null, null);
+      return;
     }
+    const coords = { lat: city.lat, lon: city.lon };
+    setLocation(city.fullName);
+    setLocationCity(city.name);
+    setLocationCoords(coords);
+    await getEvents(coords, city.name, appliedFilters);
+  }
+
+  async function goToCurrentLocation() {
+    const { status } = await Location.requestForegroundPermissionsAsync();
+    if (status === 'granted') {
+      if (!await getLocation(filters)) notify.error('Não encontramos sua localização', 'Escolha sua cidade na lista.');
+      return;
+    }
+    Alert.alert('Localização desativada', 'Autorize o acesso nos ajustes do aparelho ou escolha sua cidade na lista.', [
+      { text: 'Agora não', style: 'cancel' },
+      { text: 'Abrir ajustes', onPress: () => void Linking.openSettings() },
+    ]);
+  }
+
+  const handleSelectCity = async (city: Municipality) => {
+    const coords = { lat: city.lat, lon: city.lon };
+    setLocation(city.fullName);
+    setLocationCity(city.name);
+    setLocationCoords(coords);
+    void rememberFeedCity(city.id);
+    await getEvents(coords, city.name, filters);
   };
 
   async function getEvents(
@@ -337,7 +347,7 @@ export default function HomeScreen() {
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.gpsButton}
-                onPress={() => void getLocation(filters)}
+                onPress={() => void goToCurrentLocation()}
                 disabled={loadingLocation}
                 accessibilityRole="button"
                 accessibilityLabel="Usar minha localização atual pelo GPS"
@@ -458,14 +468,12 @@ export default function HomeScreen() {
         </ScrollView>
       </BrandSheet>
 
-      <LocationAutocomplete
+      <CityPicker
         visible={showLocationModal}
         onClose={() => setShowLocationModal(false)}
-        onSelectMunicipality={handleSelectCity}
-        type="municipality"
-        asModal
-        value={location || ''}
-        placeholder="Digite sua cidade"
+        onSelect={(city) => void handleSelectCity(city)}
+        selectedName={locationCity}
+        onUseCurrentLocation={() => void goToCurrentLocation()}
       />
 
       <FilterModal
@@ -485,7 +493,8 @@ function NextBookingCard({ booking, onOpen, onTicket }: { booking: any; onOpen: 
   const date = new Date(booking.event.eventDate);
   const weekday = date.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '').toUpperCase();
   const time = date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-  const approved = booking.status === 'APPROVED';
+  const paymentPending = isPaymentPending(booking);
+  const approved = booking.status === 'APPROVED' && !paymentPending;
   const host = booking.event.host?.fullName ? formatFirstName(booking.event.host.fullName) : null;
 
   return (
@@ -502,7 +511,7 @@ function NextBookingCard({ booking, onOpen, onTicket }: { booking: any; onOpen: 
         <Text style={styles.nextDay}>{date.getDate()}</Text>
       </View>
       <View style={styles.nextInfo}>
-        <Text style={styles.nextEyebrow}>{approved ? 'SUA PRÓXIMA EXPERIÊNCIA' : 'AGUARDANDO CONFIRMAÇÃO'}</Text>
+        <Text style={styles.nextEyebrow}>{paymentPending ? 'PAGAMENTO PENDENTE' : approved ? 'SUA PRÓXIMA EXPERIÊNCIA' : 'AGUARDANDO CONFIRMAÇÃO'}</Text>
         <Text style={styles.nextTitle} numberOfLines={1}>{booking.event.title}</Text>
         <Text style={styles.nextMeta} numberOfLines={1}>{time}{host ? ` · com ${host}` : ''}</Text>
       </View>
@@ -641,7 +650,7 @@ const styles = StyleSheet.create({
     width: 52,
     height: 52,
     borderRadius: 14,
-    backgroundColor: Palette.orange,
+    backgroundColor: Palette.orangeDeep,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -749,7 +758,7 @@ const styles = StyleSheet.create({
   emptyStateButton: {
     minHeight: 48,
     justifyContent: 'center',
-    backgroundColor: Palette.orange,
+    backgroundColor: Palette.orangeDeep,
     paddingHorizontal: Spacing.xxl,
     marginTop: Spacing.sm,
     borderRadius: BorderRadius.full,

@@ -38,15 +38,15 @@ const styles = StyleSheet.create({
         width: 24,
         height: 24,
         borderWidth: 1.5,
-        borderColor: Palette.subtle,
+        borderColor: Palette.muted,
         borderRadius: 7,
         backgroundColor: Palette.surface,
         alignItems: 'center',
         justifyContent: 'center',
     },
     boxChecked: {
-        borderColor: Palette.orange,
-        backgroundColor: Palette.orange,
+        borderColor: Palette.orangeDeep,
+        backgroundColor: Palette.orangeDeep,
     },
     label: {
         fontSize: 14,

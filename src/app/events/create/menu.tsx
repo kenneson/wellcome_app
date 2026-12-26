@@ -142,7 +142,7 @@ const styles = StyleSheet.create({
         borderRadius: BorderRadius.full,
         borderWidth: 1,
         borderStyle: 'dashed',
-        borderColor: Palette.orange,
+        borderColor: Palette.orangeDeep,
         backgroundColor: Palette.orangeSoft,
     },
     addButtonText: {

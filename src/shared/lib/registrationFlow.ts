@@ -9,6 +9,11 @@ export function canPayRegistration(booking: Booking, now = Date.now()) {
         && !(booking.paymentDueAt && new Date(booking.paymentDueAt).getTime() <= now);
 }
 
+/** A reservation listed in the profile that still has to be paid. Older servers send no price, so nothing is claimed. */
+export function isPaymentPending(booking: Booking & { event?: { price?: number | string | null } | null }, now = Date.now()) {
+    return Number(booking.event?.price ?? 0) > 0 && canPayRegistration(booking, now);
+}
+
 export function registrationFlow(booking: Booking, paidEvent: boolean, requiresApproval: boolean) {
     const paid = hasConfirmedPayment(booking);
     if (booking.paymentStatus === 'REFUNDED') {

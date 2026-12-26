@@ -3,6 +3,7 @@ import { AppleSignInButton } from '@/features/auth/AppleSignInButton';
 import { signInWithGoogle } from '@/features/auth/signInWithGoogle';
 import { supabase } from '@/shared/lib/supabase';
 import { AppIcon as Ionicons } from '@/components/ui/icon';
+import { InlineNotice } from '@/components/ui/InlineNotice';
 import { GoogleLogo } from '@/components/ui/GoogleLogo';
 import { Image } from 'expo-image';
 import * as Linking from 'expo-linking';
@@ -10,7 +11,6 @@ import { Link, useRouter } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import React, { useState } from 'react';
 import {
-    Alert,
     StyleSheet,
     Text,
     TextInput,
@@ -32,9 +32,11 @@ export default function LoginScreen() {
     const [password, setPassword] = useState('');
     const [loading, setLoading] = useState(false);
     const [showPassword, setShowPassword] = useState(false);
+    const [formError, setFormError] = useState<string | null>(null);
     const [errors, setErrors] = useState<FieldErrors<{ email: string; password: string }>>({});
 
     async function signInWithEmail() {
+        setFormError(null);
         const validation = validateForm(loginSchema, { email, password });
         if (!validation.success) {
             setErrors(validation.errors);
@@ -55,16 +57,17 @@ export default function LoginScreen() {
             }
             // Navigation is handled by the auth listener in _layout
         } catch (error) {
-            Alert.alert('Não foi possível entrar', friendlyErrorMessage(error, 'Confira seu e-mail e senha e tente novamente.'));
+            setFormError(friendlyErrorMessage(error, 'Confira seu e-mail e senha e tente novamente.'));
         }
         setLoading(false);
     }
 
     async function handleGoogleSignIn() {
+        setFormError(null);
         try {
             await signInWithGoogle(Linking.createURL('/auth/callback'));
         } catch (error) {
-            Alert.alert('Não foi possível entrar com o Google', friendlyErrorMessage(error));
+            setFormError(friendlyErrorMessage(error, 'Não foi possível entrar com o Google. Tente novamente.'));
         }
     }
 
@@ -86,7 +89,7 @@ export default function LoginScreen() {
                             style={styles.logoImage}
                             contentFit="contain"
                             tintColor="#FFFFFF"
-                            accessibilityLabel="Seja bem-vindo a Wellcome"
+                            accessibilityLabel="Wellcome"
                         />
                     </View>
                 </BrandHeader>
@@ -97,12 +100,14 @@ export default function LoginScreen() {
                             <Text style={styles.formTitle}>Entrar</Text>
                             <Text style={styles.formSubtitle}>Use seu e-mail e senha ou uma das opções abaixo.</Text>
 
+                            <InlineNotice message={formError} />
+
                             <View style={styles.inputGroup}>
                                 <Text style={styles.label}>E-mail</Text>
                                 <TextInput
                                     style={[styles.input, errors.email && styles.inputError]}
                                     placeholder="email@email.com"
-                                    placeholderTextColor={Palette.subtle}
+                                    placeholderTextColor={Palette.placeholder}
                                     value={email}
                                     onChangeText={(value) => {
                                         setEmail(value);
@@ -113,7 +118,7 @@ export default function LoginScreen() {
                                     keyboardType="email-address"
                                     accessibilityLabel="E-mail"
                                 />
-                                {errors.email && <Text style={styles.errorText}>{errors.email}</Text>}
+                                {errors.email && <Text style={styles.errorText} accessibilityRole="alert">{errors.email}</Text>}
                             </View>
 
                             <View style={styles.inputGroup}>
@@ -122,7 +127,7 @@ export default function LoginScreen() {
                                     <TextInput
                                         style={styles.passwordInput}
                                         placeholder=""
-                                        placeholderTextColor={Palette.subtle}
+                                        placeholderTextColor={Palette.placeholder}
                                         value={password}
                                         onChangeText={(value) => {
                                             setPassword(value);
@@ -144,7 +149,7 @@ export default function LoginScreen() {
                                         />
                                     </TouchableOpacity>
                                 </View>
-                                {errors.password && <Text style={styles.errorText}>{errors.password}</Text>}
+                                {errors.password && <Text style={styles.errorText} accessibilityRole="alert">{errors.password}</Text>}
                             </View>
 
                             <TouchableOpacity
@@ -315,7 +320,7 @@ const styles = StyleSheet.create({
     },
     loginButton: {
         minHeight: 52,
-        backgroundColor: Palette.orange,
+        backgroundColor: Palette.orangeDeep,
         borderRadius: BorderRadius.full,
         alignItems: 'center',
         justifyContent: 'center',

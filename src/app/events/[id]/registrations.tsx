@@ -14,6 +14,9 @@ import React, { useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Platform, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { friendlyErrorMessage } from '@/shared/lib/errorMessages';
+import { LoadErrorState } from '@/components/ui/LoadErrorState';
+import { formatCurrency } from '@/utils/formatters';
+import { notify } from '@/shared/lib/notify';
 
 export default function EventRegistrationsScreen() {
     const { id, tab } = useLocalSearchParams();
@@ -23,6 +26,7 @@ export default function EventRegistrationsScreen() {
     const [registrations, setRegistrations] = useState<any[]>([]);
     const [event, setEvent] = useState<any>(null);
     const [loading, setLoading] = useState(true);
+    const [loadFailed, setLoadFailed] = useState(false);
     const [processingId, setProcessingId] = useState<string | null>(null);
     const [activeTab, setActiveTab] = useState<'confirmed' | 'pending' | 'closed'>(
         requestedTab === 'pending' ? 'pending' : 'confirmed'
@@ -41,6 +45,7 @@ export default function EventRegistrationsScreen() {
 
             setRegistrations(registrationsData || []);
             setEvent(eventData);
+            setLoadFailed(false);
 
             const isPaid = Number(eventData?.price || 0) > 0;
             const hasPendingRegistrations = (registrationsData || []).some((registration: any) => {
@@ -51,14 +56,17 @@ export default function EventRegistrationsScreen() {
                     || (registration.status === RegistrationStatus.APPROVED && isPaid && !paymentConfirmed);
             });
 
+            // A background refresh must not move the host to another tab.
+            if (quiet) return;
             if (requestedTab === 'pending' || requestedTab === 'confirmed') {
                 setActiveTab(requestedTab);
             } else {
                 setActiveTab(hasPendingRegistrations ? 'pending' : 'confirmed');
             }
         } catch (error) {
-            console.error('❌ Error fetching data:', error);
-            Alert.alert('Erro', 'Não foi possível carregar os dados.');
+            console.error('[Registrations] Falha ao carregar', error);
+            // The 15 s refresh keeps what is already on screen.
+            if (!quiet) setLoadFailed(true);
         } finally {
             setLoading(false);
         }
@@ -75,7 +83,7 @@ export default function EventRegistrationsScreen() {
             const conversation = await chatService.open(id as string, guestId);
             router.push(`/messages/${conversation.id}` as any);
         } catch (error: any) {
-            Alert.alert('Não foi possível abrir o chat', friendlyErrorMessage(error, 'Tente novamente.'));
+            notify.error('Não foi possível abrir o chat', friendlyErrorMessage(error, 'Tente novamente.'));
         }
     }
 
@@ -87,17 +95,11 @@ export default function EventRegistrationsScreen() {
             setRegistrations(prev => prev.map(r =>
                 r.id === registrationId ? { ...r, ...updatedRegistration } : r
             ));
-            Alert.alert(
-                'Inscrição aprovada',
-                'A participação está confirmada e o ingresso foi liberado. Valores pagos ficam retidos até 24 horas após o evento.'
-            );
+            notify.success('Inscrição aprovada', 'O ingresso já foi liberado para o participante.');
         } catch (error: any) {
-            Alert.alert(
-                'Não foi possível aprovar',
-                error?.message === 'Event is full'
+            notify.error('Não foi possível aprovar', error?.message === 'Event is full'
                     ? 'Todas as vagas já estão reservadas. Cancele uma aprovação ou aguarde a expiração de um pagamento.'
-                    : error?.message || 'Falha ao aprovar inscrição.'
-            );
+                    : friendlyErrorMessage(error, 'Tente novamente.'));
         } finally {
             setProcessingId(null);
         }
@@ -110,9 +112,9 @@ export default function EventRegistrationsScreen() {
             setRegistrations(prev => prev.map(r =>
                 r.id === registrationId ? { ...r, ...updated } : r
             ));
-            Alert.alert('Inscrição recusada', registrationFlow(updated, Number(event?.price) > 0, true).description);
-        } catch (error) {
-            Alert.alert('Erro', 'Falha ao rejeitar inscrição.');
+            notify.info('Inscrição recusada', registrationFlow(updated, Number(event?.price) > 0, true).description);
+        } catch (error: any) {
+            notify.error('Não foi possível recusar', friendlyErrorMessage(error, 'Tente novamente.'));
         } finally {
             setProcessingId(null);
         }
@@ -353,6 +355,18 @@ export default function EventRegistrationsScreen() {
         { id: 'closed', label: 'Encerrados', count: registrations.filter(isClosed).length },
     ] as const;
 
+    if (loadFailed && !event && !loading) {
+        return (
+            <View style={styles.container}>
+                <StatusBar barStyle="light-content" backgroundColor={Palette.orange} />
+                <BrandStackHeader eyebrow="ANFITRIÃO" title="Gerenciar evento" backIcon="close" />
+                <BrandSheet>
+                    <LoadErrorState title="Não foi possível carregar as inscrições" onRetry={() => void fetchData()} />
+                </BrandSheet>
+            </View>
+        );
+    }
+
     return (
         <KeyboardAvoidingView
             style={styles.container}
@@ -380,7 +394,7 @@ export default function EventRegistrationsScreen() {
                     <View style={styles.statItem}>
                         <Text style={styles.statLabel}>RECEITA</Text>
                         <Text style={styles.statValue}>
-                            {event ? `R$ ${stats.revenue.toFixed(2).replace('.', ',')}` : 'R$ 0,00'}
+                            {formatCurrency(event ? stats.revenue : 0)}
                         </Text>
                     </View>
                     <View style={styles.statDivider} />
@@ -402,12 +416,16 @@ export default function EventRegistrationsScreen() {
                                 onPress={() => setActiveTab(item.id)}
                                 accessibilityRole="tab"
                                 accessibilityState={{ selected }}
+                                accessibilityLabel={`${item.label}, ${item.count}`}
                             >
                                 <Text
                                     style={[styles.tabText, attention && styles.pendingTabText, selected && styles.activeTabText]}
                                     numberOfLines={1}
                                 >
-                                    {item.label} ({item.count})
+                                    {item.label}
+                                </Text>
+                                <Text style={[styles.tabCount, attention && styles.pendingTabText, selected && styles.activeTabText]}>
+                                    {item.count}
                                 </Text>
                             </TouchableOpacity>
                         );
@@ -417,7 +435,7 @@ export default function EventRegistrationsScreen() {
                     <Ionicons name="information-circle-outline" size={20} color={Palette.orangeDeep} />
                     <View style={styles.flowInfoText}>
                         <Text style={styles.flowInfoTitle}>
-                            {requiresHostApproval ? 'Fluxo: pagamento antes da aprovação' : 'Fluxo: inscrição imediata'}
+                            {requiresHostApproval ? 'Você aprova cada participante' : 'Inscrição imediata'}
                         </Text>
                         <Text style={styles.flowInfoDescription}>
                             {requiresHostApproval
@@ -425,8 +443,8 @@ export default function EventRegistrationsScreen() {
                                     ? 'O participante paga primeiro e a vaga fica reservada. Você aprova para liberar o ingresso ou recusa para iniciar o estorno integral.'
                                     : 'A vaga fica confirmada quando você aprovar a solicitação.'
                                 : isPaidEvent
-                                    ? 'Este evento tem inscrição imediata. A vaga fica confirmada automaticamente quando o pagamento for recebido.'
-                                    : 'Este evento tem inscrição imediata e gratuita. A vaga é confirmada no momento da inscrição.'}
+                                    ? 'A vaga fica confirmada automaticamente quando o pagamento for recebido.'
+                                    : 'O evento é gratuito e a vaga é confirmada no momento da inscrição.'}
                         </Text>
                     </View>
                 </View>
@@ -437,7 +455,7 @@ export default function EventRegistrationsScreen() {
                     <TextInput
                         style={styles.searchInput}
                         placeholder="Buscar participante..."
-                        placeholderTextColor={Palette.subtle}
+                        placeholderTextColor={Palette.placeholder}
                         value={searchQuery}
                         onChangeText={setSearchQuery}
                         accessibilityLabel="Buscar participante"
@@ -541,17 +559,18 @@ const styles = StyleSheet.create({
         marginBottom: Spacing.md,
         backgroundColor: Palette.track,
         marginHorizontal: Spacing.xl,
-        borderRadius: BorderRadius.full,
+        borderRadius: BorderRadius.xl,
         padding: 4,
     },
     tab: {
         flex: 1,
-        minHeight: 40,
+        minHeight: 48,
         paddingHorizontal: 4,
         justifyContent: 'center',
         alignItems: 'center',
-        borderRadius: BorderRadius.full,
+        borderRadius: BorderRadius.lg,
     },
+    tabCount: { fontSize: 13, fontWeight: '800', color: Palette.inkSoft },
     pendingTabAttention: {
         backgroundColor: Palette.orangeSoft,
     },
@@ -824,8 +843,8 @@ const styles = StyleSheet.create({
         borderColor: Palette.dangerLine,
     },
     primaryButton: {
-        backgroundColor: Palette.orange,
-        borderColor: Palette.orange,
+        backgroundColor: Palette.orangeDeep,
+        borderColor: Palette.orangeDeep,
     },
     primaryButtonText: {
         color: '#FFFFFF',

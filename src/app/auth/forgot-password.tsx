@@ -60,7 +60,7 @@ export default function ForgotPasswordScreen() {
                                 autoComplete="email"
                                 keyboardType="email-address"
                                 placeholder="email@email.com"
-                                placeholderTextColor={Palette.subtle}
+                                placeholderTextColor={Palette.placeholder}
                                 accessibilityLabel="E-mail"
                                 onSubmitEditing={() => void sendLink()}
                             />

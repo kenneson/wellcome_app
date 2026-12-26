@@ -30,7 +30,7 @@ export function detectCardBrand(value: string): string {
     if (/^(5[1-5]|2[2-7])/.test(digits)) return 'Mastercard';
     if (/^3[47]/.test(digits)) return 'American Express';
     if (/^(636368|438935|504175|451416|636297)/.test(digits)) return 'Elo';
-    return 'Cartao';
+    return 'Cartão';
 }
 
 export function displayCardBrand(brand: string): string {
@@ -39,5 +39,5 @@ export function displayCardBrand(brand: string): string {
     if (normalized.includes('MASTER')) return 'Mastercard';
     if (normalized.includes('AMEX') || normalized.includes('AMERICAN')) return 'American Express';
     if (normalized.includes('ELO')) return 'Elo';
-    return 'Cartao';
+    return 'Cartão';
 }

@@ -35,7 +35,7 @@ export function ReviewForm({ onSubmit, loading }: ReviewFormProps) {
                         <Ionicons
                             name={star <= rating ? 'star' : 'star-outline'}
                             size={32}
-                            color={star <= rating ? Palette.star : Palette.subtle}
+                            color={star <= rating ? Palette.star : Palette.muted}
                             style={styles.star}
                         />
                     </TouchableOpacity>
@@ -45,9 +45,10 @@ export function ReviewForm({ onSubmit, loading }: ReviewFormProps) {
                 maxLength={1000}
                 style={styles.input}
                 placeholder="Escreva um comentário (opcional)"
-                placeholderTextColor={Palette.subtle}
+                placeholderTextColor={Palette.placeholder}
                 value={comment}
                 onChangeText={setComment}
+                accessibilityLabel="Comentário, opcional"
                 multiline
                 numberOfLines={3}
             />
@@ -105,7 +106,7 @@ const styles = StyleSheet.create({
         borderColor: Palette.line,
     },
     button: {
-        backgroundColor: Palette.orange,
+        backgroundColor: Palette.orangeDeep,
         borderRadius: BorderRadius.full,
         minHeight: 48,
         justifyContent: 'center',

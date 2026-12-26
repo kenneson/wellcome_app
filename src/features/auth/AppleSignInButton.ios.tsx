@@ -3,7 +3,8 @@ import { BorderRadius, Spacing } from '@/shared/constants/theme';
 import { friendlyErrorMessage } from '@/shared/lib/errorMessages';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import React from 'react';
-import { Alert, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { notify } from '@/shared/lib/notify';
 
 type AppleSignInButtonProps = {
     disabled?: boolean;
@@ -17,7 +18,7 @@ export function AppleSignInButton({ disabled = false }: AppleSignInButtonProps) 
             await signInWithApple();
             // Navigation is handled by the auth listener in _layout
         } catch (error) {
-            Alert.alert('Não foi possível entrar com a Apple', friendlyErrorMessage(error));
+            notify.error('Não foi possível entrar com a Apple', friendlyErrorMessage(error));
         }
     };
 

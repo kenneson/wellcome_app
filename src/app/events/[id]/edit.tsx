@@ -10,11 +10,14 @@ import { AppIcon as Ionicons } from '@/components/ui/icon';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { KeyboardAwareScrollView } from '@/components/ui/KeyboardAwareScrollView';
 import { BrandSheet, BrandStackHeader } from '@/components/ui/wellcome';
 import { BorderRadius, Palette, Spacing } from '@/shared/constants/theme';
 import { friendlyErrorMessage } from '@/shared/lib/errorMessages';
+import { InlineNotice } from '@/components/ui/InlineNotice';
+import { LoadErrorState } from '@/components/ui/LoadErrorState';
+import { notify } from '@/shared/lib/notify';
 
 // Reusing constants from create flow (ideally should be shared)
 const EVENT_TYPES = [
@@ -48,7 +51,9 @@ function EditEventForm() {
     } = useEventCreation();
 
     const [loading, setLoading] = useState(true);
+    const [loadFailed, setLoadFailed] = useState(false);
     const [saving, setSaving] = useState(false);
+    const [formError, setFormError] = useState<string | null>(null);
     const [showDatePicker, setShowDatePicker] = useState(false);
     const [showTimePicker, setShowTimePicker] = useState(false);
     const [showLocationSearch, setShowLocationSearch] = useState(false);
@@ -59,15 +64,15 @@ function EditEventForm() {
     const fetchEvent = useCallback(async () => {
         try {
             setLoading(true);
+            setLoadFailed(false);
             const eventData = await eventService.getEventById(id as string);
             loadEventRef.current(eventData);
         } catch {
-            Alert.alert('Erro', 'Não foi possível carregar o evento.');
-            router.back();
+            setLoadFailed(true);
         } finally {
             setLoading(false);
         }
-    }, [id, router]);
+    }, [id]);
 
     useEffect(() => {
         // eslint-disable-next-line react-hooks/set-state-in-effect -- initial fetch when the id changes
@@ -75,35 +80,39 @@ function EditEventForm() {
     }, [id, fetchEvent]);
 
     async function handleSave() {
-        if (
-            !data.details.title || !data.details.pricePerGuest.trim() || !data.details.date ||
-            !data.location.address || !data.location.city || !data.location.state ||
-            data.location.latitude === null || data.location.longitude === null || !data.location.confirmed
-        ) {
-            Alert.alert('Revise o evento', 'Confirme título, data e localização completa antes de salvar.');
+        const missing = [
+            !data.details.title.trim() && 'Informe o título do evento.',
+            !data.details.date && 'Escolha a data do evento.',
+            (!data.location.address || !data.location.city || !data.location.state) && 'Busque o endereço completo do evento.',
+            (data.location.latitude === null || data.location.longitude === null || !data.location.confirmed) && 'Confirme o ponto no mapa.',
+            !data.details.pricePerGuest.trim() && 'Informe o preço. Para um evento gratuito, use 0,00.',
+        ].find(Boolean);
+        if (missing) {
+            setFormError(missing);
             return;
         }
 
         // Older events have no type; only ask for permission once the host picks one.
         const venueErrors = data.location.venueType ? Object.values(validateVenue(data)) : [];
         if (venueErrors.length > 0) {
-            Alert.alert('Revise o lugar', venueErrors[0]);
+            setFormError(venueErrors[0] ?? null);
             return;
         }
 
         const price = parseEventPrice(data.details.pricePerGuest);
         if (!isValidEventPrice(price)) {
-            Alert.alert('Valor inválido', INVALID_EVENT_PRICE_MESSAGE);
+            setFormError(INVALID_EVENT_PRICE_MESSAGE);
             return;
         }
 
         try {
+            setFormError(null);
             setSaving(true);
             await eventService.updateEvent(id as string, data);
-            Alert.alert('Sucesso', 'Evento atualizado com sucesso!');
+            notify.success('Evento atualizado');
             router.back();
         } catch (error: any) {
-            Alert.alert('Erro', friendlyErrorMessage(error));
+            setFormError(friendlyErrorMessage(error, 'Não foi possível salvar o evento. Tente novamente.'));
         } finally {
             setSaving(false);
         }
@@ -153,6 +162,17 @@ function EditEventForm() {
         );
     }
 
+    if (loadFailed) {
+        return (
+            <View style={styles.container}>
+                <BrandStackHeader eyebrow="SEU EVENTO" title="Editar evento" backIcon="close" onBack={() => router.back()} />
+                <BrandSheet>
+                    <LoadErrorState title="Não foi possível carregar o evento" onRetry={() => void fetchEvent()} />
+                </BrandSheet>
+            </View>
+        );
+    }
+
     return (
         <View style={styles.container}>
             <BrandStackHeader
@@ -177,6 +197,7 @@ function EditEventForm() {
                 )}
             />
             <BrandSheet>
+            {formError ? <View style={styles.formError}><InlineNotice message={formError} /></View> : null}
 
             <KeyboardAwareScrollView
                 enableOnAndroid={true}
@@ -197,7 +218,8 @@ function EditEventForm() {
                         value={data.details.title}
                         onChangeText={(text) => updateDetails({ title: text })}
                         placeholder="Nome do seu evento"
-                        placeholderTextColor={Palette.subtle}
+                        accessibilityLabel="Título do evento"
+                        placeholderTextColor={Palette.placeholder}
                     />
                 </View>
 
@@ -208,7 +230,8 @@ function EditEventForm() {
                         value={data.details.description}
                         onChangeText={(text) => updateDetails({ description: text })}
                         placeholder="Descreva seu evento..."
-                        placeholderTextColor={Palette.subtle}
+                        accessibilityLabel="Descrição"
+                        placeholderTextColor={Palette.placeholder}
                         multiline
                         textAlignVertical="top"
                     />
@@ -279,7 +302,7 @@ function EditEventForm() {
                 </View>
 
                 <View style={styles.inputGroup}>
-                    <Text style={styles.label}>Localização (Endereço)</Text>
+                    <Text style={styles.label}>Endereço</Text>
                     <TouchableOpacity style={styles.locationButton} onPress={() => setShowLocationSearch(true)} accessibilityRole="button" accessibilityLabel="Buscar endereço">
                         <Ionicons name="search" size={19} color={Palette.orangeDeep} />
                         <View style={styles.locationTextContainer}>
@@ -311,6 +334,7 @@ function EditEventForm() {
                             style={styles.input}
                             value={data.details.maxGuests}
                             onChangeText={(text) => updateDetails({ maxGuests: text })}
+                            accessibilityLabel="Máximo de convidados"
                             keyboardType="numeric"
                         />
                     </View>
@@ -320,9 +344,10 @@ function EditEventForm() {
                             style={styles.input}
                             value={data.details.pricePerGuest}
                             onChangeText={(text) => updateDetails({ pricePerGuest: text })}
+                            accessibilityLabel="Preço por pessoa em reais"
                             keyboardType="numeric"
                             placeholder="0,00"
-                            placeholderTextColor={Palette.subtle}
+                            placeholderTextColor={Palette.placeholder}
                         />
                     </View>
                 </View>
@@ -362,10 +387,8 @@ function EditEventForm() {
             </BrandSheet>
 
             <LocationAutocomplete
-                type="address"
                 value={data.location.address}
                 visible={showLocationSearch}
-                asModal
                 onClose={() => setShowLocationSearch(false)}
                 onSelectAddress={(result) => updateLocation({
                     address: result.displayName,
@@ -391,6 +414,7 @@ export default function EditEventScreen() {
 }
 
 const styles = StyleSheet.create({
+    formError: { paddingHorizontal: Spacing.xl, paddingTop: Spacing.xl },
     container: {
         flex: 1,
         backgroundColor: Palette.paper,

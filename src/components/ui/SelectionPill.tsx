@@ -55,7 +55,7 @@ const styles = StyleSheet.create({
         backgroundColor: Palette.surface,
     },
     pillSelected: {
-        borderColor: Palette.orange,
+        borderColor: Palette.orangeDeep,
         backgroundColor: Palette.orangeSoft,
     },
     text: {

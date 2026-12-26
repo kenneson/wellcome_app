@@ -18,6 +18,7 @@ import {
 import { clearTickets } from '@/shared/lib/ticketCache';
 import { friendlyErrorMessage } from '@/shared/lib/errorMessages';
 import { resetToLogin } from '@/shared/lib/navigation';
+import { notify } from '@/shared/lib/notify';
 
 const CONFIRMATION_TEXT = 'EXCLUIR';
 
@@ -47,14 +48,10 @@ export default function DeleteAccountScreen() {
                             await supabase.auth.signOut({ scope: 'local' });
                             await clearTickets();
 
-                            Alert.alert('Conta excluída', 'Sua conta foi removida com sucesso.', [
-                                {
-                                    text: 'OK',
-                                    onPress: () => resetToLogin(),
-                                }
-                            ]);
+                            resetToLogin();
+                            notify.success('Conta excluída', 'Seus dados pessoais foram apagados.');
                         } catch (error: any) {
-                            Alert.alert('Não foi possível excluir', friendlyErrorMessage(error, 'Tente novamente em alguns minutos.'));
+                            notify.error('Não foi possível excluir', friendlyErrorMessage(error, 'Tente novamente em alguns minutos.'));
                         } finally {
                             setIsDeleting(false);
                         }
@@ -96,7 +93,7 @@ export default function DeleteAccountScreen() {
                             onChangeText={setConfirmationText}
                             autoCapitalize="characters"
                             placeholder={CONFIRMATION_TEXT}
-                            placeholderTextColor={Palette.subtle}
+                            placeholderTextColor={Palette.placeholder}
                             style={styles.input}
                             editable={!isDeleting}
                         />

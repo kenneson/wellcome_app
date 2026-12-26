@@ -145,7 +145,7 @@ const styles = StyleSheet.create({
     previewRow: { flexDirection: 'row', alignItems: 'center', marginTop: 3 },
     preview: { flex: 1, fontSize: 14, color: Palette.inkSoft },
     unreadText: { fontWeight: '800', color: Palette.ink },
-    badge: { minWidth: 20, height: 20, paddingHorizontal: 5, borderRadius: BorderRadius.full, backgroundColor: Palette.orange, alignItems: 'center', justifyContent: 'center', marginLeft: 8 },
+    badge: { minWidth: 20, height: 20, paddingHorizontal: 5, borderRadius: BorderRadius.full, backgroundColor: Palette.orangeDeep, alignItems: 'center', justifyContent: 'center', marginLeft: 8 },
     badgeText: { color: '#FFFFFF', fontSize: 11, fontWeight: '800' },
     empty: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: Spacing.xxxl, gap: Spacing.md },
     emptyIcon: { width: 72, height: 72, borderRadius: 36, backgroundColor: Palette.orangeSoft, alignItems: 'center', justifyContent: 'center', marginBottom: Spacing.xs },

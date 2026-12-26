@@ -83,7 +83,7 @@ export function DishInputCard({ index, total, dish, errors, onUpdate, onRemove, 
                         maxLength={80}
                         onChangeText={(name) => onUpdate({ name })}
                         containerClassName="mb-3 mt-3"
-                        placeholderTextColor={Palette.subtle}
+                        placeholderTextColor={Palette.placeholder}
                         style={[styles.input, errors?.name && styles.inputError]}
                     />
                     {errors?.name && <Text style={[styles.error, styles.nameError]}>{errors.name}</Text>}
@@ -95,7 +95,7 @@ export function DishInputCard({ index, total, dish, errors, onUpdate, onRemove, 
                         onChangeText={(description) => onUpdate({ description })}
                         multiline
                         textAlignVertical="top"
-                        placeholderTextColor={Palette.subtle}
+                        placeholderTextColor={Palette.placeholder}
                         style={[styles.input, styles.inputMultiline]}
                     />
 
@@ -202,8 +202,8 @@ const styles = StyleSheet.create({
         backgroundColor: Palette.surface,
     },
     chipSelected: {
-        backgroundColor: Palette.orange,
-        borderColor: Palette.orange,
+        backgroundColor: Palette.orangeDeep,
+        borderColor: Palette.orangeDeep,
     },
     chipText: {
         fontSize: 13,

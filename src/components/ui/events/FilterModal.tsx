@@ -1,7 +1,10 @@
 import { AppIcon as Ionicons } from '@/components/ui/icon';
 import React, { useEffect, useState } from 'react';
-import { Alert, Modal, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Modal, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { KeyboardAwareScrollView } from '@/components/ui/KeyboardAwareScrollView';
+import { WellcomeButton } from '@/components/ui/wellcome';
+import { BorderRadius, Palette, Spacing } from '@/shared/constants/theme';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export interface FilterCriteria {
     priceMin?: string;
@@ -33,6 +36,8 @@ const DEFAULT_RADIUS_KM = 60;
 const RADIUS_OPTIONS = [10, 25, 60, 100];
 
 export function FilterModal({ visible, onClose, onApply, initialFilters }: FilterModalProps) {
+    const insets = useSafeAreaInsets();
+    const [priceError, setPriceError] = useState<string | null>(null);
     const [priceMin, setPriceMin] = useState(initialFilters?.priceMin || '');
     const [priceMax, setPriceMax] = useState(initialFilters?.priceMax || '');
     const [selectedCuisines, setSelectedCuisines] = useState<string[]>(initialFilters?.cuisine || []);
@@ -42,6 +47,7 @@ export function FilterModal({ visible, onClose, onApply, initialFilters }: Filte
     useEffect(() => {
         if (!visible) return;
 
+        setPriceError(null);
         setPriceMin(initialFilters?.priceMin || '');
         setPriceMax(initialFilters?.priceMax || '');
         setSelectedCuisines(initialFilters?.cuisine || []);
@@ -73,12 +79,12 @@ export function FilterModal({ visible, onClose, onApply, initialFilters }: Filte
 
         if ((minValue !== undefined && !Number.isFinite(minValue)) ||
             (maxValue !== undefined && !Number.isFinite(maxValue))) {
-            Alert.alert('Valor inválido', 'Informe apenas números na faixa de preço.');
+            setPriceError('Digite só números, como 50 ou 89,90.');
             return;
         }
 
         if (minValue !== undefined && maxValue !== undefined && minValue > maxValue) {
-            Alert.alert('Faixa de preço inválida', 'O valor mínimo deve ser menor que o valor máximo.');
+            setPriceError('O mínimo precisa ser menor que o máximo.');
             return;
         }
 
@@ -98,6 +104,7 @@ export function FilterModal({ visible, onClose, onApply, initialFilters }: Filte
         setSelectedCuisines([]);
         setSelectedVibes([]);
         setRadiusInKm(DEFAULT_RADIUS_KM);
+        setPriceError(null);
     };
 
     return (
@@ -116,7 +123,7 @@ export function FilterModal({ visible, onClose, onApply, initialFilters }: Filte
                             accessibilityRole="button"
                             accessibilityLabel="Fechar filtros"
                         >
-                            <Ionicons name="close" size={24} color="#333" />
+                            <Ionicons name="close" size={24} color={Palette.ink} />
                         </TouchableOpacity>
                         <Text style={styles.title}>Filtros</Text>
                         <TouchableOpacity
@@ -137,14 +144,15 @@ export function FilterModal({ visible, onClose, onApply, initialFilters }: Filte
                         keyboardShouldPersistTaps="handled"
                         contentContainerStyle={styles.content}
                     >
-                        <Text style={styles.sectionTitle}>Distância</Text>
+                        <Text style={styles.sectionTitle} accessibilityRole="header">Distância</Text>
                         <View style={styles.radiusOptions}>
                             {RADIUS_OPTIONS.map((radius) => (
                                 <TouchableOpacity
                                     key={radius}
                                     style={[
+                                        styles.chip,
                                         styles.radiusOption,
-                                        radiusInKm === radius && styles.radiusOptionSelected,
+                                        radiusInKm === radius && styles.chipSelected,
                                     ]}
                                     onPress={() => setRadiusInKm(radius)}
                                     accessibilityRole="button"
@@ -152,8 +160,8 @@ export function FilterModal({ visible, onClose, onApply, initialFilters }: Filte
                                     accessibilityLabel={`Buscar eventos em até ${radius} quilômetros`}
                                 >
                                     <Text style={[
-                                        styles.radiusOptionText,
-                                        radiusInKm === radius && styles.radiusOptionTextSelected,
+                                        styles.chipText,
+                                        radiusInKm === radius && styles.chipTextSelected,
                                     ]}>
                                         {radius} km
                                     </Text>
@@ -164,37 +172,40 @@ export function FilterModal({ visible, onClose, onApply, initialFilters }: Filte
                         <View style={styles.divider} />
 
                         {/* Price Range */}
-                        <Text style={styles.sectionTitle}>Faixa de Preço</Text>
+                        <Text style={styles.sectionTitle} accessibilityRole="header">Faixa de preço</Text>
                         <View style={styles.row}>
-                            <View style={styles.inputContainer}>
+                            <View style={[styles.inputContainer, !!priceError && styles.inputError]}>
                                 <Text style={styles.currencyPrefix}>R$</Text>
                                 <TextInput
                                     style={styles.input}
-                                    placeholder="Mín"
-                                    placeholderTextColor="#999"
-                                    keyboardType="numeric"
+                                    placeholder="Mínimo"
+                                    placeholderTextColor={Palette.placeholder}
+                                    keyboardType="decimal-pad"
                                     value={priceMin}
-                                    onChangeText={setPriceMin}
+                                    onChangeText={(value) => { setPriceMin(value); setPriceError(null); }}
+                                    accessibilityLabel="Preço mínimo em reais"
                                 />
                             </View>
-                            <Text style={styles.separator}>-</Text>
-                            <View style={styles.inputContainer}>
+                            <Text style={styles.separator}>a</Text>
+                            <View style={[styles.inputContainer, !!priceError && styles.inputError]}>
                                 <Text style={styles.currencyPrefix}>R$</Text>
                                 <TextInput
                                     style={styles.input}
-                                    placeholder="Máx"
-                                    placeholderTextColor="#999"
-                                    keyboardType="numeric"
+                                    placeholder="Máximo"
+                                    placeholderTextColor={Palette.placeholder}
+                                    keyboardType="decimal-pad"
                                     value={priceMax}
-                                    onChangeText={setPriceMax}
+                                    onChangeText={(value) => { setPriceMax(value); setPriceError(null); }}
+                                    accessibilityLabel="Preço máximo em reais"
                                 />
                             </View>
                         </View>
+                        {priceError ? <Text style={styles.errorText} accessibilityRole="alert">{priceError}</Text> : null}
 
                         <View style={styles.divider} />
 
                         {/* Cuisine */}
-                        <Text style={styles.sectionTitle}>Tipo de Comida</Text>
+                        <Text style={styles.sectionTitle} accessibilityRole="header">Tipo de comida</Text>
                         <View style={styles.chipsContainer}>
                             {CUISINE_TYPES.map(cuisine => (
                                 <TouchableOpacity
@@ -218,7 +229,7 @@ export function FilterModal({ visible, onClose, onApply, initialFilters }: Filte
                         <View style={styles.divider} />
 
                         {/* Vibe */}
-                        <Text style={styles.sectionTitle}>Clima do Evento</Text>
+                        <Text style={styles.sectionTitle} accessibilityRole="header">Clima do evento</Text>
                         <View style={styles.chipsContainer}>
                             {VIBES.map(vibe => (
                                 <TouchableOpacity
@@ -239,18 +250,10 @@ export function FilterModal({ visible, onClose, onApply, initialFilters }: Filte
                             ))}
                         </View>
 
-                        <View style={{ height: 40 }} />
                     </KeyboardAwareScrollView>
 
-                    <View style={styles.footer}>
-                        <TouchableOpacity
-                            style={styles.applyButton}
-                            onPress={handleApply}
-                            accessibilityRole="button"
-                            accessibilityLabel="Aplicar filtros"
-                        >
-                            <Text style={styles.applyButtonText}>Aplicar Filtros</Text>
-                        </TouchableOpacity>
+                    <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, Spacing.lg) }]}>
+                        <WellcomeButton label="Aplicar filtros" onPress={handleApply} />
                     </View>
                 </View>
             </View>
@@ -259,159 +262,57 @@ export function FilterModal({ visible, onClose, onApply, initialFilters }: Filte
 }
 
 const styles = StyleSheet.create({
-    overlay: {
-        flex: 1,
-        backgroundColor: 'rgba(0,0,0,0.5)',
-        justifyContent: 'flex-end',
-    },
+    overlay: { flex: 1, backgroundColor: Palette.scrim, justifyContent: 'flex-end' },
     modalContainer: {
-        backgroundColor: '#fff',
-        borderTopLeftRadius: 24,
-        borderTopRightRadius: 24,
         height: '85%',
-        display: 'flex',
+        borderTopLeftRadius: BorderRadius.sheet,
+        borderTopRightRadius: BorderRadius.sheet,
+        backgroundColor: Palette.paper,
     },
     header: {
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
-        padding: 16,
-        borderBottomWidth: 1,
-        borderBottomColor: '#eee',
+        paddingHorizontal: Spacing.lg,
+        paddingVertical: Spacing.md,
     },
-    headerAction: {
-        minWidth: 44,
-        minHeight: 44,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    title: {
-        fontSize: 18,
-        fontWeight: 'bold',
-        color: '#333',
-    },
-    clearText: {
-        fontSize: 14,
-        color: '#FF8C42',
-        fontWeight: '600',
-    },
-    content: {
-        padding: 20,
-    },
-    sectionTitle: {
-        fontSize: 16,
-        fontWeight: 'bold',
-        color: '#333',
-        marginBottom: 12,
-    },
-    row: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-    },
-    radiusOptions: {
-        flexDirection: 'row',
-        gap: 8,
-    },
-    radiusOption: {
-        flex: 1,
-        minHeight: 44,
-        alignItems: 'center',
-        justifyContent: 'center',
-        borderRadius: 8,
-        borderWidth: 1,
-        borderColor: '#E0E0E0',
-        backgroundColor: '#FAFAFA',
-    },
-    radiusOptionSelected: {
-        borderColor: '#FF8C42',
-        backgroundColor: '#FFF0E6',
-    },
-    radiusOptionText: {
-        color: '#666',
-        fontSize: 14,
-        fontWeight: '600',
-    },
-    radiusOptionTextSelected: {
-        color: '#FF8C42',
-    },
+    headerAction: { minWidth: 56, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+    title: { fontSize: 18, fontWeight: '800', color: Palette.ink },
+    clearText: { fontSize: 14, fontWeight: '800', color: Palette.orangeDeep },
+    content: { paddingHorizontal: Spacing.xl, paddingTop: Spacing.sm, paddingBottom: Spacing.xxl },
+    sectionTitle: { marginBottom: Spacing.md, fontSize: 16, fontWeight: '800', color: Palette.ink },
+    row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
+    radiusOptions: { flexDirection: 'row', gap: Spacing.sm },
+    radiusOption: { flex: 1, alignItems: 'center', paddingHorizontal: Spacing.xs },
     inputContainer: {
         flex: 1,
         flexDirection: 'row',
         alignItems: 'center',
+        minHeight: 48,
+        paddingHorizontal: Spacing.lg,
+        borderRadius: BorderRadius.lg,
         borderWidth: 1,
-        borderColor: '#E0E0E0',
-        borderRadius: 8,
-        paddingHorizontal: 12,
-        height: 48,
-        backgroundColor: '#FAFAFA',
+        borderColor: Palette.line,
+        backgroundColor: Palette.surface,
     },
-    currencyPrefix: {
-        fontSize: 16,
-        color: '#333',
-        marginRight: 4,
-    },
-    input: {
-        flex: 1,
-        fontSize: 16,
-        color: '#333',
-    },
-    separator: {
-        marginHorizontal: 12,
-        fontSize: 20,
-        color: '#999',
-    },
-    divider: {
-        height: 1,
-        backgroundColor: '#eee',
-        marginVertical: 24,
-    },
-    chipsContainer: {
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-        gap: 8,
-    },
+    inputError: { borderColor: Palette.danger },
+    currencyPrefix: { marginRight: Spacing.xs, fontSize: 16, color: Palette.inkSoft },
+    input: { flex: 1, minHeight: 46, fontSize: 16, color: Palette.ink },
+    separator: { fontSize: 14, color: Palette.muted },
+    errorText: { marginTop: Spacing.sm, fontSize: 13, color: Palette.danger },
+    divider: { height: Spacing.xxl },
+    chipsContainer: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
     chip: {
         minHeight: 44,
         justifyContent: 'center',
-        paddingVertical: 8,
-        paddingHorizontal: 16,
-        borderRadius: 20,
-        backgroundColor: '#F5F5F5',
+        paddingHorizontal: Spacing.lg,
+        borderRadius: BorderRadius.full,
         borderWidth: 1,
-        borderColor: 'transparent',
+        borderColor: Palette.line,
+        backgroundColor: Palette.surface,
     },
-    chipSelected: {
-        backgroundColor: '#FFF0E6',
-        borderColor: '#FF8C42',
-    },
-    chipText: {
-        fontSize: 14,
-        color: '#666',
-    },
-    chipTextSelected: {
-        color: '#FF8C42',
-        fontWeight: '600',
-    },
-    footer: {
-        padding: 20,
-        borderTopWidth: 1,
-        borderTopColor: '#eee',
-    },
-    applyButton: {
-        backgroundColor: '#FF8C42',
-        paddingVertical: 16,
-        borderRadius: 12,
-        alignItems: 'center',
-        shadowColor: '#FF8C42',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.2,
-        shadowRadius: 8,
-        elevation: 4,
-    },
-    applyButtonText: {
-        color: '#fff',
-        fontSize: 16,
-        fontWeight: 'bold',
-    },
+    chipSelected: { borderColor: Palette.orangeDeep, backgroundColor: Palette.orangeSoft },
+    chipText: { fontSize: 14, fontWeight: '600', color: Palette.inkSoft },
+    chipTextSelected: { fontWeight: '800', color: Palette.orangeDarker },
+    footer: { paddingHorizontal: Spacing.xl, paddingTop: Spacing.md, borderTopWidth: 1, borderTopColor: Palette.line },
 });

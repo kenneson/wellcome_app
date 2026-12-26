@@ -7,7 +7,8 @@ import { supabase } from '@/shared/lib/supabase';
 import { MIN_PASSWORD_LENGTH } from '@/shared/lib/validation';
 import { useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { notify } from '@/shared/lib/notify';
 
 type LinkState = 'checking' | 'valid' | 'invalid';
 
@@ -43,7 +44,7 @@ export default function ResetPasswordScreen() {
             if (updateError) throw updateError;
             // Whoever knew the old password loses access on the other devices.
             await supabase.auth.signOut({ scope: 'others' }).catch(() => undefined);
-            Alert.alert('Senha alterada', 'Você já pode usar a nova senha.');
+            notify.success('Senha alterada', 'Você já pode usar a nova senha.');
             goHome();
         } catch (updateError) {
             setError(friendlyErrorMessage(updateError, 'Não foi possível salvar a senha. Tente novamente.'));

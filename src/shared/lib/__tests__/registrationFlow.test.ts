@@ -1,9 +1,16 @@
-import { canPayRegistration, registrationFlow } from '../registrationFlow';
+import { canPayRegistration, isPaymentPending, registrationFlow } from '../registrationFlow';
 
 describe('registration flow shown to guests and hosts', () => {
     it('allows payment before approval', () => {
         expect(canPayRegistration({ status: 'PENDING', paymentStatus: 'PENDING' })).toBe(true);
         expect(registrationFlow({ status: 'PENDING' }, true, true).label).toBe('Aguardando pagamento');
+    });
+    it('only calls a reservation unpaid when the server says the event has a price', () => {
+        const booking = { status: 'PENDING', paymentStatus: null };
+        expect(isPaymentPending({ ...booking, event: { price: 90 } })).toBe(true);
+        expect(isPaymentPending({ ...booking, event: { price: 0 } })).toBe(false);
+        expect(isPaymentPending({ ...booking, event: {} })).toBe(false);
+        expect(isPaymentPending({ ...booking, paymentStatus: 'CONFIRMED', event: { price: 90 } })).toBe(false);
     });
     it('reserves a paid candidate without issuing the final ticket', () => {
         const flow = registrationFlow({ status: 'PENDING', paymentStatus: 'CONFIRMED' }, true, true);

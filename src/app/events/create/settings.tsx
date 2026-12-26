@@ -1,3 +1,4 @@
+import { formatPrice } from '@/utils/formatters';
 import { CreateEventHeader } from '@/components/ui/CreateEventHeader';
 import { EventPublishedModal } from '@/components/ui/EventPublishedModal';
 import { BrandSheet, WellcomeBottomBar, WellcomeButton } from '@/components/ui/wellcome';
@@ -8,6 +9,7 @@ import { findVenue } from '@/entities/event/model/venue';
 import { firstInvalidStep, validateCompleteEvent } from '@/features/create-event/model/eventCreationValidation';
 import { EVENT_CREATION_RETURN_ROUTE } from '@/features/create-event/model/payoutReturn';
 import { EventDraftApiError } from '@/services/api/EventDraftService';
+import { parseEventPrice } from '@/shared/config/payments';
 import { useEventCreation } from '@/shared/context/EventCreationContext';
 import { BorderRadius, Palette, Spacing } from '@/shared/constants/theme';
 import { AppIcon as Ionicons } from '@/components/ui/icon';
@@ -17,6 +19,7 @@ import React, { useEffect, useState } from 'react';
 import { Alert, StyleSheet, Switch, Text, TextInput, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { friendlyErrorMessage } from '@/shared/lib/errorMessages';
 import { goHome } from '@/shared/lib/navigation';
+import { notify } from '@/shared/lib/notify';
 
 const STEP_ROUTES = ['/events/create', '/events/create/menu', '/events/create/location', '/events/create/details'] as const;
 
@@ -74,10 +77,8 @@ export default function EventCreateReview() {
         const localErrors = validateCompleteEvent(creation.data);
         setErrors(localErrors);
         if (Object.keys(localErrors).length > 0) {
-            Alert.alert('Revise o evento', Object.values(localErrors)[0], [
-                { text: 'Agora não', style: 'cancel' },
-                { text: 'Corrigir', onPress: () => goToFirstError(localErrors) },
-            ]);
+            goToFirstError(localErrors);
+            notify.error('Falta completar o evento', Object.values(localErrors)[0]);
             return;
         }
 
@@ -95,9 +96,10 @@ export default function EventCreateReview() {
                     { text: missingPix ? 'Cadastrar Pix' : 'Verificar identidade', onPress: () => openPayoutSetup(missingPix ? '/profile/pix-key' : '/kyc') },
                 ]);
             } else if (apiError.code === 'INVALID_EVENT') {
-                Alert.alert('Revise o evento', apiError.message, [{ text: 'Corrigir', onPress: () => goToFirstError(apiError.fieldErrors) }]);
+                goToFirstError(apiError.fieldErrors ?? {});
+                notify.error('Falta completar o evento', apiError.message);
             } else {
-                Alert.alert('Não foi possível publicar', friendlyErrorMessage(apiError, 'Tente novamente em instantes.'));
+                notify.error('Não foi possível publicar', friendlyErrorMessage(apiError, 'Tente novamente em instantes.'));
             }
         } finally {
             setSubmitting(false);
@@ -122,7 +124,7 @@ export default function EventCreateReview() {
                             <SummaryRow icon="calendar-outline" text={eventDate ? eventDate.toLocaleString('pt-BR', { dateStyle: 'medium', timeStyle: 'short' }) : 'Data pendente'} />
                             <SummaryRow icon="location-outline" text={[creation.data.location.city, creation.data.location.state].filter(Boolean).join(' - ') || 'Local pendente'} />
                             <SummaryRow icon="restaurant-outline" text={`${creation.data.dishes.length} ${creation.data.dishes.length === 1 ? 'item no cardápio' : 'itens no cardápio'}`} />
-                            <SummaryRow icon="people-outline" text={`${creation.data.details.maxGuests || 0} vagas · R$ ${creation.data.details.pricePerGuest || '0,00'} por pessoa`} />
+                            <SummaryRow icon="people-outline" text={`${creation.data.details.maxGuests || 0} vagas · ${formatPrice(parseEventPrice(creation.data.details.pricePerGuest))}${parseEventPrice(creation.data.details.pricePerGuest) > 0 ? ' por pessoa' : ''}`} />
                         </View>
                     </View>
 
@@ -156,7 +158,7 @@ export default function EventCreateReview() {
                         <ReviewLine label="Término" value={creation.data.details.endTime ? creation.data.details.endTime.toLocaleString('pt-BR', { dateStyle: 'medium', timeStyle: 'short' }) : 'Pendente'} />
                         <ReviewLine label="Inscrições até" value={creation.data.details.registrationDeadline ? creation.data.details.registrationDeadline.toLocaleString('pt-BR', { dateStyle: 'medium', timeStyle: 'short' }) : 'Até o início'} />
                         <ReviewLine label="Vagas" value={creation.data.details.maxGuests || 'Pendente'} />
-                        <ReviewLine label="Valor por pessoa" value={`R$ ${creation.data.details.pricePerGuest || '0,00'}`} />
+                        <ReviewLine label="Valor por pessoa" value={formatPrice(parseEventPrice(creation.data.details.pricePerGuest))} />
                     </ReviewSection>
 
                     <Text style={[styles.sectionTitle, styles.accessTitle]}>Como as pessoas participam?</Text>
@@ -199,14 +201,14 @@ export default function EventCreateReview() {
                         <TextInput
                             style={styles.input}
                             placeholder="Ex: Você possui alguma alergia?"
-                            placeholderTextColor={Palette.subtle}
+                            placeholderTextColor={Palette.placeholder}
                             value={newQuestion}
                             maxLength={180}
                             onChangeText={setNewQuestion}
                         />
                         <View style={styles.composerFooter}>
                             <View style={styles.switchRow}>
-                                <Switch value={isRequired} onValueChange={setIsRequired} trackColor={{ false: Palette.track, true: Palette.orange }} />
+                                <Switch value={isRequired} onValueChange={setIsRequired} trackColor={{ false: Palette.track, true: Palette.orangeDeep }} />
                                 <Text style={styles.switchLabel}>Obrigatória</Text>
                             </View>
                             <TouchableOpacity
@@ -534,7 +536,7 @@ const styles = StyleSheet.create({
         minHeight: 44,
         paddingHorizontal: Spacing.xl,
         borderRadius: BorderRadius.full,
-        backgroundColor: Palette.orange,
+        backgroundColor: Palette.orangeDeep,
         alignItems: 'center',
         justifyContent: 'center',
     },

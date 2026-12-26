@@ -66,7 +66,7 @@ const styles = StyleSheet.create({
         backgroundColor: Palette.surface,
     },
     cardSelected: {
-        borderColor: Palette.orange,
+        borderColor: Palette.orangeDeep,
         backgroundColor: Palette.orangeSoft,
     },
     content: {

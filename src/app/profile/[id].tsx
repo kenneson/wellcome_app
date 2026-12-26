@@ -11,8 +11,9 @@ import { BorderRadius, Elevation, Palette, Spacing } from '@/shared/constants/th
 import { Image } from 'expo-image';
 import { useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { friendlyErrorMessage } from '@/shared/lib/errorMessages';
+import { notify } from '@/shared/lib/notify';
 
 export default function PublicProfileScreen() {
     const { id } = useLocalSearchParams();
@@ -66,12 +67,10 @@ export default function PublicProfileScreen() {
             }
             setMenuVisible(false);
             queryClient.invalidateQueries({ queryKey: ['blockedIds'] });
-            Alert.alert(
-                isBlocked ? 'Usuário desbloqueado' : 'Usuário bloqueado',
-                isBlocked ? '' : 'Você não verá mais o conteúdo desse usuário.',
-            );
+            if (isBlocked) notify.success('Pessoa desbloqueada');
+            else notify.success('Pessoa bloqueada', 'Vocês não verão mais os eventos e mensagens um do outro.');
         } catch (error: any) {
-            Alert.alert('Erro', friendlyErrorMessage(error, 'Não foi possível concluir a ação.'));
+            notify.error(friendlyErrorMessage(error, 'Não foi possível concluir a ação.'));
         }
     }
 

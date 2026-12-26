@@ -1,3 +1,4 @@
+import { formatCurrency } from '@/utils/formatters';
 import { CreateEventHeader } from '@/components/ui/CreateEventHeader';
 import { BrandSheet, WellcomeBottomBar, WellcomeButton, WellcomeDatePickerSheet, WellcomeField } from '@/components/ui/wellcome';
 import { KeyboardAwareScrollView } from '@/components/ui/KeyboardAwareScrollView';
@@ -116,7 +117,7 @@ export default function EventCreateDateAndPrice() {
                                     ref={priceRef}
                                     style={[styles.input, styles.priceInput]}
                                     placeholder="0,00"
-                                    placeholderTextColor={Palette.subtle}
+                                    placeholderTextColor={Palette.placeholder}
                                     keyboardType="decimal-pad"
                                     value={creation.data.details.pricePerGuest}
                                     onChangeText={(value) => creation.updateDetails({ pricePerGuest: formatEventPriceInput(value) })}
@@ -128,7 +129,7 @@ export default function EventCreateDateAndPrice() {
                                 ref={guestsRef}
                                 style={styles.input}
                                 placeholder="Ex: 8"
-                                placeholderTextColor={Palette.subtle}
+                                placeholderTextColor={Palette.placeholder}
                                 keyboardType="number-pad"
                                 value={creation.data.details.maxGuests}
                                 onChangeText={(maxGuests) => creation.updateDetails({ maxGuests: maxGuests.replace(/\D/g, '') })}
@@ -141,11 +142,11 @@ export default function EventCreateDateAndPrice() {
                             <Text style={styles.estimateTitle}>Estimativa por inscrição</Text>
                             <View style={styles.estimateRow}>
                                 <Text style={styles.estimateLabel}>Taxa Wellcome ({platformFeePercentage}%)</Text>
-                                <Text style={styles.estimateLabel}>R$ {(price * feeRate).toFixed(2).replace('.', ',')}</Text>
+                                <Text style={styles.estimateLabel}>{formatCurrency(price * feeRate)}</Text>
                             </View>
                             <View style={styles.estimateRow}>
                                 <Text style={styles.estimateStrong}>Você recebe</Text>
-                                <Text style={styles.estimateStrong}>R$ {estimatedNet.toFixed(2).replace('.', ',')}</Text>
+                                <Text style={styles.estimateStrong}>{formatCurrency(estimatedNet)}</Text>
                             </View>
                             <Text style={styles.estimateNote}>A taxa do processador pode variar conforme o meio de pagamento.</Text>
                         </View>
@@ -382,7 +383,7 @@ const styles = StyleSheet.create({
         backgroundColor: Palette.surface,
     },
     pickerButtonActive: {
-        borderColor: Palette.orange,
+        borderColor: Palette.orangeDeep,
         backgroundColor: Palette.orangeSoft,
     },
     pickerText: {

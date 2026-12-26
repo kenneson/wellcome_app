@@ -12,6 +12,7 @@ import {
     ActivityIndicator,
     Alert,
     Animated,
+    Linking,
     Image,
     ScrollView,
     StyleSheet,
@@ -24,6 +25,7 @@ import { Checkbox } from '@/components/ui/Checkbox';
 import { BrandSheet, BrandStackHeader } from '@/components/ui/wellcome';
 import { BorderRadius, Elevation, Palette, Spacing } from '@/shared/constants/theme';
 import { goHome } from '@/shared/lib/navigation';
+import { notify } from '@/shared/lib/notify';
 
 const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL || '';
 
@@ -84,10 +86,17 @@ export default function KycVerificationScreen() {
         setTimeout(() => setStep(nextStep), duration);
     };
 
+    const askForCamera = (reason: string) => {
+        Alert.alert('Câmera sem permissão', `Autorize o uso da câmera nos ajustes do aparelho para ${reason}.`, [
+            { text: 'Agora não', style: 'cancel' },
+            { text: 'Abrir ajustes', onPress: () => void Linking.openSettings() },
+        ]);
+    };
+
     const pickDocument = async () => {
         const permissionResult = await ImagePicker.requestCameraPermissionsAsync();
         if (!permissionResult.granted) {
-            Alert.alert('Permissão necessária', 'Precisamos de acesso à câmera para fotografar seu documento.');
+            askForCamera('fotografar seu documento');
             return;
         }
 
@@ -119,7 +128,7 @@ export default function KycVerificationScreen() {
     const takeSelfie = async () => {
         const permissionResult = await ImagePicker.requestCameraPermissionsAsync();
         if (!permissionResult.granted) {
-            Alert.alert('Permissão necessária', 'Precisamos de acesso à câmera para tirar sua selfie.');
+            askForCamera('tirar sua selfie');
             return;
         }
 
@@ -151,7 +160,7 @@ export default function KycVerificationScreen() {
             });
 
         if (error) {
-            throw new Error(`Upload failed: ${error.message}`);
+            throw new Error('Não foi possível enviar as fotos. Tente novamente.');
         }
 
         return path;
@@ -159,7 +168,7 @@ export default function KycVerificationScreen() {
 
     const submitVerification = async () => {
         if (!documentImage || !selfieImage || !userId) {
-            Alert.alert('Erro', 'Por favor, tire as duas fotos antes de enviar.');
+            notify.error('Tire as duas fotos antes de enviar.');
             return;
         }
 
@@ -180,7 +189,7 @@ export default function KycVerificationScreen() {
             // Call Edge Function
             const { data: { session } } = await supabase.auth.getSession();
             if (!session) {
-                throw new Error('Sessão expirada');
+                throw new Error('Sua sessão expirou. Entre novamente para continuar.');
             }
 
             const response = await fetch(`${SUPABASE_URL}/functions/v1/verify-kyc`, {
@@ -263,7 +272,7 @@ export default function KycVerificationScreen() {
             <View style={styles.iconCircle}>
                 <Ionicons name="shield-checkmark" size={52} color={Palette.orangeDeep} />
             </View>
-            <Text style={styles.title}>Verificação de Identidade</Text>
+            <Text style={styles.title}>Confirme sua identidade</Text>
             <Text style={styles.subtitle}>Segurança para nossa comunidade</Text>
             <Text style={styles.description}>
                 O Wellcome é uma comunidade baseada em confiança. Para garantir a segurança de todos,
@@ -305,7 +314,7 @@ export default function KycVerificationScreen() {
 
     const renderDocumentStep = () => (
         <View style={styles.centerSection}>
-            <Text style={styles.title}>Foto do Documento</Text>
+            <Text style={styles.title}>Foto do documento</Text>
             <Text style={styles.subtitle}>RG ou CNH — frente com foto</Text>
 
             {documentImage ? (
@@ -325,7 +334,7 @@ export default function KycVerificationScreen() {
 
                     <TouchableOpacity style={styles.captureButton} onPress={pickDocument} accessibilityRole="button">
                         <Ionicons name="camera" size={22} color="#FFFFFF" />
-                        <Text style={styles.captureButtonText}>Tirar Foto</Text>
+                        <Text style={styles.captureButtonText}>Tirar foto</Text>
                     </TouchableOpacity>
 
                     <TouchableOpacity style={styles.galleryButton} onPress={pickFromGalleryDocument} accessibilityRole="button">
@@ -366,7 +375,7 @@ export default function KycVerificationScreen() {
 
                     <TouchableOpacity style={styles.captureButton} onPress={takeSelfie} accessibilityRole="button">
                         <Ionicons name="camera" size={22} color="#FFFFFF" />
-                        <Text style={styles.captureButtonText}>Tirar Selfie</Text>
+                        <Text style={styles.captureButtonText}>Tirar selfie</Text>
                     </TouchableOpacity>
                 </View>
             )}
@@ -403,7 +412,7 @@ export default function KycVerificationScreen() {
                     <View style={[styles.iconCircle, { backgroundColor: Palette.greenSoft }]}>
                         <Ionicons name="checkmark-circle" size={52} color={Palette.green} />
                     </View>
-                    <Text style={styles.title}>Verificado! ✅</Text>
+                    <Text style={styles.title}>Identidade verificada</Text>
                     <Text style={styles.description}>
                         Sua identidade foi confirmada com sucesso. Bem-vindo ao Wellcome!
                     </Text>
@@ -417,7 +426,7 @@ export default function KycVerificationScreen() {
                     <View style={[styles.iconCircle, { backgroundColor: Palette.orangeSoft }]}>
                         <Ionicons name="time" size={52} color={Palette.orangeDarker} />
                     </View>
-                    <Text style={styles.title}>Em Análise</Text>
+                    <Text style={styles.title}>Em análise</Text>
                     <Text style={styles.description}>
                         Suas fotos foram enviadas e estão sendo analisadas pela nossa equipe.
                         Você receberá uma notificação quando o processo for concluído.
@@ -435,14 +444,14 @@ export default function KycVerificationScreen() {
                 <View style={[styles.iconCircle, { backgroundColor: Palette.dangerLine }]}>
                     <Ionicons name="close-circle" size={52} color={Palette.danger} />
                 </View>
-                <Text style={styles.title}>Verificação Falhou</Text>
+                <Text style={styles.title}>Não foi possível verificar</Text>
                 <Text style={styles.description}>
                     {kycResult.reason || 'Não foi possível verificar sua identidade.'}
                 </Text>
                 {kycResult.canRetry && (
                     <TouchableOpacity style={styles.retryButton} onPress={handleRetry} accessibilityRole="button">
                         <Ionicons name="refresh" size={20} color="#FFFFFF" />
-                        <Text style={styles.retryButtonText}>Tentar Novamente</Text>
+                        <Text style={styles.retryButtonText}>Tentar novamente</Text>
                     </TouchableOpacity>
                 )}
             </View>
@@ -461,13 +470,13 @@ export default function KycVerificationScreen() {
             animateTransition(1);
         } else if (step === 1) {
             if (!documentImage) {
-                Alert.alert('Atenção', 'Tire uma foto do seu documento antes de continuar.');
+                notify.error('Tire uma foto do seu documento antes de continuar.');
                 return;
             }
             animateTransition(2);
         } else if (step === 2) {
             if (!selfieImage) {
-                Alert.alert('Atenção', 'Tire uma selfie antes de enviar.');
+                notify.error('Tire uma selfie antes de enviar.');
                 return;
             }
             submitVerification();
@@ -534,8 +543,8 @@ export default function KycVerificationScreen() {
                                 accessibilityState={{ disabled: loading || !canProceed(), busy: loading }}
                             >
                                 <Text style={styles.nextButtonText}>
-                                    {step === 0 ? 'Iniciar Verificação' :
-                                        step === 2 ? 'Enviar para Verificação' : 'Continuar'}
+                                    {step === 0 ? 'Iniciar verificação' :
+                                        step === 2 ? 'Enviar para verificação' : 'Continuar'}
                                 </Text>
                                 <Ionicons name="arrow-forward" size={20} color="#FFFFFF" />
                             </TouchableOpacity>
@@ -718,7 +727,7 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
-        backgroundColor: Palette.orange,
+        backgroundColor: Palette.orangeDeep,
         paddingHorizontal: Spacing.xxxl,
         borderRadius: BorderRadius.full,
         gap: 10,
@@ -811,7 +820,7 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
-        backgroundColor: Palette.orange,
+        backgroundColor: Palette.orangeDeep,
         paddingHorizontal: Spacing.xxxl,
         borderRadius: BorderRadius.full,
         gap: 10,
@@ -852,7 +861,7 @@ const styles = StyleSheet.create({
     nextButton: {
         flex: 1,
         minHeight: 48,
-        backgroundColor: Palette.orange,
+        backgroundColor: Palette.orangeDeep,
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',

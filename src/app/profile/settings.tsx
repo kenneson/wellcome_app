@@ -21,6 +21,7 @@ import { SUPPORT_EMAIL } from '@/shared/constants/support';
 import { signOutOfDevice } from '@/features/auth/signOut';
 import { useSessionUserId } from '@/hooks/useMyProfile';
 import { resetToLogin } from '@/shared/lib/navigation';
+import { notify } from '@/shared/lib/notify';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -45,7 +46,7 @@ export default function SettingsScreen() {
         try {
             await Linking.openURL(`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent('Ajuda com o Wellcome')}`);
         } catch {
-            Alert.alert('Fale com a gente', `Escreva para ${SUPPORT_EMAIL}.`);
+            notify.info('Fale com a gente', `Escreva para ${SUPPORT_EMAIL}.`);
         }
     };
 
@@ -61,7 +62,7 @@ export default function SettingsScreen() {
                         await signOutOfDevice(userId);
                         resetToLogin();
                     } catch (error: any) {
-                        Alert.alert('Erro ao sair', friendlyErrorMessage(error, 'Tente novamente.'));
+                        notify.error('Não foi possível sair', friendlyErrorMessage(error, 'Tente novamente.'));
                     } finally {
                         setSigningOut(false);
                     }
@@ -96,9 +97,9 @@ export default function SettingsScreen() {
                 }),
             });
             if (!response.ok) throw new Error('Falha ao enviar notificação.');
-            Alert.alert('Notificação enviada', 'Verifique seu dispositivo.');
+            notify.success('Notificação enviada', 'Verifique seu dispositivo.');
         } catch (error: any) {
-            Alert.alert('Não foi possível testar', friendlyErrorMessage(error, 'Erro de conexão.'));
+            notify.error('Não foi possível testar', friendlyErrorMessage(error, 'Erro de conexão.'));
         } finally {
             setTestingNotification(false);
         }
@@ -162,7 +163,7 @@ export default function SettingsScreen() {
                             iconColor={Palette.green}
                             iconBackground={Palette.greenSoft}
                             title="Ajuda"
-                            subtitle={SUPPORT_EMAIL}
+                            subtitle="Fale com a gente por e-mail"
                             onPress={() => void openSupport()}
                         />
                         {__DEV__ && (

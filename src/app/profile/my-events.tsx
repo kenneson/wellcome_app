@@ -14,6 +14,7 @@ import { ActivityIndicator, Alert, FlatList, ScrollView, StatusBar, StyleSheet, 
 import { BrandSheet, BrandStackHeader, HeaderIconButton } from '@/components/ui/wellcome';
 import { BorderRadius, Palette, Spacing } from '@/shared/constants/theme';
 import { friendlyErrorMessage } from '@/shared/lib/errorMessages';
+import { notify } from '@/shared/lib/notify';
 
 type EventFilter = 'todos' | 'pendentes' | 'ativos' | 'concluidos' | 'rascunhos';
 
@@ -81,7 +82,7 @@ export default function MyEventsScreen() {
             setEvents(formattedEvents);
             setDrafts(await draftRequest);
         } catch (error: any) {
-            Alert.alert('Erro', friendlyErrorMessage(error));
+            notify.error(friendlyErrorMessage(error));
         } finally {
             setLoading(false);
         }
@@ -105,7 +106,7 @@ export default function MyEventsScreen() {
                             await eventService.deleteEvent(id);
                             setEvents(prev => prev.filter(e => e.id !== id));
                         } catch (e: any) {
-                            Alert.alert('Erro ao excluir', friendlyErrorMessage(e));
+                            notify.error('Erro ao excluir', friendlyErrorMessage(e));
                         }
                     }
                 }
@@ -127,7 +128,7 @@ export default function MyEventsScreen() {
                         await eventDraftService.removeLocal(item.id);
                         setDrafts((current) => current.filter((draft) => draft.id !== item.id));
                     } catch (error: any) {
-                        Alert.alert('Não foi possível excluir', friendlyErrorMessage(error, 'Tente novamente.'));
+                        notify.error('Não foi possível excluir', friendlyErrorMessage(error, 'Tente novamente.'));
                     }
                 },
             },
@@ -788,9 +789,9 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
         gap: 6,
         paddingHorizontal: Spacing.md,
-        backgroundColor: Palette.orange,
+        backgroundColor: Palette.orangeDeep,
         borderWidth: 1,
-        borderColor: Palette.orange,
+        borderColor: Palette.orangeDeep,
         borderRadius: BorderRadius.full,
     },
     secondaryButton: {
@@ -881,7 +882,7 @@ const styles = StyleSheet.create({
     createButtonLarge: {
         minHeight: 48,
         justifyContent: 'center',
-        backgroundColor: Palette.orange,
+        backgroundColor: Palette.orangeDeep,
         paddingHorizontal: Spacing.xxl,
         marginTop: Spacing.sm,
         borderRadius: BorderRadius.full,

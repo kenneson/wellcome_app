@@ -149,7 +149,7 @@ export default function EventCreateLocation() {
                     <TextInput
                         style={[styles.input, styles.addressInput]}
                         placeholder="Busque um endereço ou use o GPS"
-                        placeholderTextColor={Palette.subtle}
+                        placeholderTextColor={Palette.placeholder}
                         value={data.location.address}
                         onChangeText={(address) => updateLocation({
                             address,
@@ -171,7 +171,7 @@ export default function EventCreateLocation() {
                             <TextInput
                                 style={styles.input}
                                 placeholder="Cidade"
-                                placeholderTextColor={Palette.subtle}
+                                placeholderTextColor={Palette.placeholder}
                                 value={data.location.city}
                                 onChangeText={(city) => updateLocation({ city, confirmed: false })}
                                 autoCapitalize="words"
@@ -181,7 +181,7 @@ export default function EventCreateLocation() {
                             <TextInput
                                 style={[styles.input, styles.uppercase]}
                                 placeholder="UF"
-                                placeholderTextColor={Palette.subtle}
+                                placeholderTextColor={Palette.placeholder}
                                 value={data.location.state}
                                 onChangeText={(state) => updateLocation({ state: state.toUpperCase().slice(0, 2), confirmed: false })}
                                 autoCapitalize="characters"
@@ -223,9 +223,6 @@ export default function EventCreateLocation() {
                 onClose={() => setShowSearchModal(false)}
                 onSelectAddress={applyAddress}
                 allowIncompleteAddress
-                type="address"
-                asModal
-                placeholder="Rua, número, bairro ou local"
             />
         </View>
     );

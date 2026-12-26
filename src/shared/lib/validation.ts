@@ -58,7 +58,7 @@ export function validateForm<S extends z.ZodType>(
     return { success: false, errors: errors as FieldErrors<z.input<S>> };
 }
 
-/** First message of a failed validation, for screens that report errors in an alert. */
+/** First message of a failed validation, for screens that also report the problem away from the field. */
 export function firstError(errors: Record<string, string | undefined>): string {
     return Object.values(errors).find(Boolean) ?? 'Confira os dados informados.';
 }
@@ -160,7 +160,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function validatePixKey(type: string, rawKey: string): string | null {
     const key = rawKey.trim();
-    if (!key) return 'Informe a chave PIX.';
+    if (!key) return 'Informe a chave Pix.';
     switch (type) {
         case 'CPF':
             return isValidCpf(key) ? null : 'Digite um CPF válido.';

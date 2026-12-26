@@ -91,6 +91,7 @@ export class PrismaUserRepository implements UserRepository {
                 reviewedBy: b.reviewedBy,
                 rejectionReason: b.rejectionReason,
                 paymentDueAt: b.paymentDueAt,
+                paymentStatus: b.payment?.status ?? null,
                 attendedBefore: b.attendedBefore,
                 noShowCount: b.noShowCount,
                 event: b.event ? {
@@ -98,6 +99,7 @@ export class PrismaUserRepository implements UserRepository {
                     id: b.event.id,
                     title: b.event.title,
                     eventDate: b.event.eventDate,
+                    price: Number(b.event.price ?? 0),
                     // This goes to the guest: no address before confirmation and only the host's public fields.
                     location: guestCanSeeExactLocation(b.event, { status: b.status, paymentStatus: b.payment?.status })
                         ? b.event.location
