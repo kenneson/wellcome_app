@@ -17,6 +17,7 @@ import {
     zodFieldErrors,
 } from '../../../application/validation/EventCreationSchema';
 import { EventCreationError } from '../../../application/errors/EventCreationError';
+import { ModerationRepository } from '../../../domain/repositories/ModerationRepository';
 import { guestCanSeeExactLocation } from '../../../domain/services/EventLocationPolicy';
 import { VENUE_TYPES } from '../../../domain/services/VenuePolicy';
 import { registrationHoldsCapacity } from '../../../domain/services/RegistrationPaymentPolicy';
@@ -76,7 +77,8 @@ export class EventController {
         private createEventUseCase: CreateEventUseCase,
         private listEventsUseCase: ListEventsUseCase,
         private updateEventUseCase: UpdateEventUseCase,
-        private deleteEventUseCase: DeleteEventUseCase
+        private deleteEventUseCase: DeleteEventUseCase,
+        private blocks?: Pick<ModerationRepository, 'listIdsBlockedEitherWay'>
     ) { }
 
     async create(request: FastifyRequest, reply: FastifyReply) {
@@ -164,7 +166,13 @@ export class EventController {
                 eventType: eventType ? (Array.isArray(eventType) ? eventType[0] : eventType) : undefined,
                 excludeHostId: excludeHostId ? (Array.isArray(excludeHostId) ? excludeHostId[0] : excludeHostId) : undefined
             });
-            return reply.send(events.map((event) => this.serializeEvent(event)));
+            // The feed is public, so an expired session still gets it, just without the block filter.
+            const viewer = await getOptionalAuthenticatedUserContext(request).catch((error) => {
+                if (error instanceof UnauthorizedRequestError) return null;
+                throw error;
+            });
+            const hidden = new Set(viewer ? await this.blocks?.listIdsBlockedEitherWay(viewer.userId) : []);
+            return reply.send(events.filter((event) => !hidden.has(event.hostId)).map((event) => this.serializeEvent(event)));
         } catch (error) {
             request.log.error({ err: error }, 'Failed to list events');
             return reply.code(500).send({ code: 'INTERNAL_ERROR', message: 'Nao foi possivel listar os eventos', fieldErrors: {} });

@@ -91,4 +91,20 @@ export class PrismaModerationRepository implements ModerationRepository {
         });
         return blocks.map((b) => b.blockedId);
     }
+
+    async listIdsBlockedEitherWay(userId: string): Promise<string[]> {
+        const blocks = await prisma.userBlock.findMany({
+            where: { OR: [{ blockerId: userId }, { blockedId: userId }] },
+            select: { blockerId: true, blockedId: true },
+        });
+        return [...new Set(blocks.map((b) => (b.blockerId === userId ? b.blockedId : b.blockerId)))];
+    }
+
+    async isBlockedEitherWay(userId: string, otherId: string): Promise<boolean> {
+        const block = await prisma.userBlock.findFirst({
+            where: { OR: [{ blockerId: userId, blockedId: otherId }, { blockerId: otherId, blockedId: userId }] },
+            select: { id: true },
+        });
+        return block !== null;
+    }
 }

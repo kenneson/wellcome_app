@@ -2,7 +2,7 @@ import { FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { ApproveRegistrationUseCase } from '../../../application/use-cases/ApproveRegistrationUseCase';
 import { CancelEventRegistrationUseCase } from '../../../application/use-cases/CancelEventRegistrationUseCase';
-import { JoinEventUseCase } from '../../../application/use-cases/JoinEventUseCase';
+import { JoinEventUseCase, RegistrationUnavailableError } from '../../../application/use-cases/JoinEventUseCase';
 import { RejectRegistrationUseCase } from '../../../application/use-cases/RejectRegistrationUseCase';
 import { EventRegistration } from '../../../domain/entities/EventRegistration';
 import { EventRegistrationRepository } from '../../../domain/repositories/EventRegistrationRepository';
@@ -54,6 +54,9 @@ export class EventRegistrationController {
             if (error instanceof z.ZodError) {
                 return reply.code(400).send({ message: 'Validation error', errors: error.issues });
             }
+            if (error instanceof RegistrationUnavailableError) {
+                return reply.code(403).send({ code: 'REGISTRATION_UNAVAILABLE', message: error.message });
+            }
             if (error.message === 'Event not found') {
                 return reply.code(404).send({ message: error.message });
             }
@@ -84,7 +87,8 @@ export class EventRegistrationController {
             if (error instanceof UnauthorizedRequestError) {
                 return reply.code(401).send({ message: error.message });
             }
-            return reply.code(500).send({ message: 'Internal server error', error });
+            request.log.error({ err: error }, 'Booking request failed');
+            return reply.code(500).send({ message: 'Internal server error' });
         }
     }
 
@@ -110,7 +114,8 @@ export class EventRegistrationController {
             if (error instanceof Error && error.message.startsWith('Unauthorized:')) {
                 return reply.code(403).send({ message: error.message });
             }
-            return reply.code(500).send({ message: 'Internal server error', error });
+            request.log.error({ err: error }, 'Booking request failed');
+            return reply.code(500).send({ message: 'Internal server error' });
         }
     }
 
@@ -127,7 +132,8 @@ export class EventRegistrationController {
             if (error instanceof UnauthorizedRequestError) {
                 return reply.code(401).send({ message: error.message });
             }
-            return reply.code(500).send({ message: 'Internal server error', error });
+            request.log.error({ err: error }, 'Booking request failed');
+            return reply.code(500).send({ message: 'Internal server error' });
         }
     }
 

@@ -78,7 +78,6 @@ export default function RootLayout() {
     lastUserId.current = session.user.id;
 
     try {
-      console.log('Checking profile for user:', session.user.id);
       const profile = await userService.getProfile(session.user.id).catch((error) => {
         console.error('Error fetching profile:', error);
         return null;
@@ -87,9 +86,7 @@ export default function RootLayout() {
         setIsProfileComplete(false);
         setKycStatus(null);
       } else {
-        console.log('Profile data:', profile);
         const complete = !!(profile.fullName && profile.occupation && profile.city && profile.neighborhood);
-        console.log('Is profile complete?', complete);
         setIsProfileComplete(complete);
         setKycStatus(profile.kycStatus as KycStatus || 'NOT_SUBMITTED');
       }

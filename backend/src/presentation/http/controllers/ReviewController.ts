@@ -1,5 +1,5 @@
 import { FastifyRequest, FastifyReply } from 'fastify';
-import { CreateReviewUseCase } from '../../../application/use-cases/CreateReviewUseCase';
+import { CreateReviewUseCase, ReviewNotAllowedError } from '../../../application/use-cases/CreateReviewUseCase';
 import { DeleteReviewUseCase } from '../../../application/use-cases/DeleteReviewUseCase';
 import { z } from 'zod';
 import { UnauthorizedRequestError, getAuthenticatedUserId } from '../helpers/auth';
@@ -7,7 +7,7 @@ import { UnauthorizedRequestError, getAuthenticatedUserId } from '../helpers/aut
 const createReviewSchema = z.object({
     eventId: z.string(),
     rating: z.number().min(1).max(5),
-    comment: z.string().optional()
+    comment: z.string().trim().max(1000).optional()
 });
 
 export class ReviewController {
@@ -25,6 +25,9 @@ export class ReviewController {
         } catch (error) {
             if (error instanceof UnauthorizedRequestError) {
                 return reply.status(401).send({ message: error.message });
+            }
+            if (error instanceof ReviewNotAllowedError) {
+                return reply.status(403).send({ message: error.message });
             }
             if (error instanceof z.ZodError) {
                 return reply.status(400).send({ message: 'Validation error', errors: error.issues });

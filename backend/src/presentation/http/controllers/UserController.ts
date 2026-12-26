@@ -122,7 +122,6 @@ export class UserController {
             city: user.city ?? null,
             neighborhood: user.neighborhood ?? null,
             languages: user.languages ?? [],
-            dietaryRestrictions: user.dietaryRestrictions ?? [],
             isSuperhost: user.isSuperhost ?? false,
             events: (user.events ?? [])
                 .filter((event: any) => isEventOpenForRegistration(event))

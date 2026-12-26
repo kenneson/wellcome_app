@@ -69,7 +69,6 @@ async function registerForPushNotificationsAsync() {
             projectId,
         })).data;
 
-        console.log('Expo Push Token (Hooks):', pushTokenString);
         return pushTokenString;
     } catch (error: any) {
         // Handle Expo Go limitation gracefully
@@ -112,7 +111,6 @@ export function usePushNotifications(id: string | undefined) {
         });
 
         responseListener.current = Notifications.addNotificationResponseReceivedListener(response => {
-            console.log('User tapped notification:', response);
             const data = response.notification.request.content.data;
             if (data?.conversationId) {
                 router.push(`/messages/${data.conversationId}` as any);
@@ -135,7 +133,6 @@ export function usePushNotifications(id: string | undefined) {
             if (!session) return;
 
             await userService.updateProfile(session.user.id, { expo_push_token: token });
-            console.log('Push token saved successfully.');
         } catch (e) {
             console.error('Failed to save push token:', e);
         }

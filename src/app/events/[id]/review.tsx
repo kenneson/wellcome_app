@@ -1,3 +1,4 @@
+import { friendlyErrorMessage } from '@/shared/lib/errorMessages';
 import { reviewService } from '@/services/api/ReviewService';
 import { supabase } from '@/shared/lib/supabase';
 import { AppIcon as Ionicons } from '@/components/ui/icon';
@@ -39,8 +40,7 @@ export default function ReviewEventScreen() {
             Alert.alert('Sucesso', 'Sua avaliação foi enviada!');
             router.back();
         } catch (error) {
-            console.error(error);
-            Alert.alert('Erro', 'Não foi possível enviar sua avaliação.');
+            Alert.alert('Não foi possível avaliar', friendlyErrorMessage(error, 'Não foi possível enviar sua avaliação.'));
         } finally {
             setSubmitting(false);
         }
@@ -85,6 +85,7 @@ export default function ReviewEventScreen() {
                     <View style={styles.field}>
                         <Text style={styles.label}>COMENTÁRIO (OPCIONAL)</Text>
                         <TextInput
+                            maxLength={1000}
                             style={styles.input}
                             placeholder="Conte mais sobre o evento..."
                             placeholderTextColor={Palette.subtle}

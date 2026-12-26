@@ -31,6 +31,8 @@ describe('ModerationController', () => {
             blockUser: jest.fn(),
             unblockUser: jest.fn(),
             listBlockedIds: jest.fn(),
+            listIdsBlockedEitherWay: jest.fn(),
+            isBlockedEitherWay: jest.fn(),
         };
         controller = new ModerationController(repo);
         jest.clearAllMocks();

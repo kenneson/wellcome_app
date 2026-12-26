@@ -22,4 +22,7 @@ export interface ModerationRepository {
     blockUser(blockerId: string, blockedId: string): Promise<void>;
     unblockUser(blockerId: string, blockedId: string): Promise<void>;
     listBlockedIds(blockerId: string): Promise<string[]>;
+    /** People this user blocked or was blocked by: neither side should meet the other. */
+    listIdsBlockedEitherWay(userId: string): Promise<string[]>;
+    isBlockedEitherWay(userId: string, otherId: string): Promise<boolean>;
 }

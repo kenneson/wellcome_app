@@ -280,7 +280,7 @@ const start = async () => {
             notifications: sendNotificationUseCase,
         });
         
-        const joinEventUseCase = new JoinEventUseCase(eventRegistrationRepository, eventRepository, sendNotificationUseCase, chatService);
+        const joinEventUseCase = new JoinEventUseCase(eventRegistrationRepository, eventRepository, sendNotificationUseCase, chatService, moderationRepository);
         const cancelEventRegistrationUseCase = new CancelEventRegistrationUseCase(
             eventRegistrationRepository,
             eventRepository,
@@ -360,7 +360,7 @@ const start = async () => {
         const registerUseCase = new RegisterUseCase();
 
         // Controllers
-        const eventController = new EventController(createEventUseCase, listEventsUseCase, updateEventUseCase, deleteEventUseCase);
+        const eventController = new EventController(createEventUseCase, listEventsUseCase, updateEventUseCase, deleteEventUseCase, moderationRepository);
         const eventDraftController = new EventDraftController(
             manageEventDraftsUseCase,
             eventController.serializeEvent.bind(eventController),
