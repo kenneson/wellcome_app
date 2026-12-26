@@ -16,6 +16,7 @@ export function useAdminSupabase() {
         persistSession: true,
         autoRefreshToken: true,
         detectSessionInUrl: true,
+        flowType: 'pkce',
       },
     },
   );

@@ -41,6 +41,27 @@
       </form>
 
       <form v-else class="space-y-4" @submit.prevent="handleLogin">
+        <button
+          type="button"
+          :disabled="loading"
+          class="w-full flex items-center justify-center gap-3 bg-white hover:bg-slate-100 disabled:opacity-50 text-slate-900 font-medium py-3 rounded-xl transition-colors"
+          @click="handleGoogle"
+        >
+          <svg viewBox="0 0 48 48" class="w-5 h-5" aria-hidden="true">
+            <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+            <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+            <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+            <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+          </svg>
+          Entrar com Google
+        </button>
+
+        <div class="flex items-center gap-3 text-xs text-slate-500">
+          <span class="h-px flex-1 bg-slate-800" />
+          ou com e-mail e senha
+          <span class="h-px flex-1 bg-slate-800" />
+        </div>
+
         <div>
           <label class="block text-sm text-slate-300 mb-2">E-mail</label>
           <input
@@ -83,8 +104,8 @@
 </template>
 
 <script setup>
-import { ref } from 'vue';
-import { ensureAdminSession } from '../lib/admin-api';
+import { onMounted, ref } from 'vue';
+import { ensureAdminSession, hasSecondFactor, isAdminAccount } from '../lib/admin-api';
 import { useAdminSupabase } from '../lib/supabase';
 
 definePageMeta({
@@ -108,6 +129,13 @@ const router = useRouter();
 const supabase = useAdminSupabase();
 
 async function startSecondFactor() {
+  // Any app user can sign in with Google, so refuse them before asking to set up an authenticator.
+  if (!await isAdminAccount()) {
+    const { data: { session } } = await supabase.auth.getSession();
+    await supabase.auth.signOut({ scope: 'local' });
+    throw new Error(`A conta ${session?.user.email ?? 'usada'} não possui permissão de administrador. Entre com outra conta.`);
+  }
+
   const { data: factors, error: listError } = await supabase.auth.mfa.listFactors();
   if (listError) throw listError;
 
@@ -152,6 +180,47 @@ async function handleCode() {
     loading.value = false;
   }
 }
+
+async function handleGoogle() {
+  if (loading.value) return;
+
+  loading.value = true;
+  error.value = '';
+
+  const { error: googleError } = await supabase.auth.signInWithOAuth({
+    provider: 'google',
+    options: {
+      redirectTo: `${window.location.origin}/login`,
+      queryParams: { prompt: 'select_account' },
+    },
+  });
+
+  if (googleError) {
+    error.value = 'Não foi possível abrir o Google. Tente de novo.';
+    loading.value = false;
+  }
+}
+
+// Coming back from Google, or reopening the panel before giving the code.
+onMounted(async () => {
+  const returnedError = new URLSearchParams(window.location.search).get('error_description');
+  loading.value = true;
+
+  try {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (session && await hasSecondFactor() && await ensureAdminSession()) {
+      await router.push('/');
+    } else if (session) {
+      await startSecondFactor();
+    } else if (returnedError) {
+      error.value = 'O login com Google não foi concluído. Tente de novo.';
+    }
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : 'Não foi possível entrar.';
+  } finally {
+    loading.value = false;
+  }
+});
 
 async function handleLogin() {
   if (loading.value) return;

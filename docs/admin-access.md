@@ -26,6 +26,12 @@ O app nao possui tela para conceder esse papel. Essa decisao deve continuar
 restrita ao SQL Editor ou a uma operacao de backoffice com controles equivalentes.
 Se a consulta nao retornar linhas, primeiro crie ou confirme a conta no Supabase Auth.
 
+## Entrar com Google
+
+O painel aceita Google ou e-mail e senha. Para o Google voltar ao painel, o endereco dele precisa estar em
+Authentication > URL Configuration > Redirect URLs no Supabase:
+`https://wellcome-admin.igpqhp.easypanel.host/login`. Sem isso, o Supabase leva a pessoa ao Site URL.
+
 ## Segundo fator
 
 O login do painel pede um codigo de aplicativo autenticador. No primeiro acesso, a propria
