@@ -45,7 +45,7 @@ Se alguem perder o celular, apague o fator dessa pessoa em Authentication > User
 
 ## Operacao disponivel
 
-- Revisar, aprovar ou rejeitar solicitacoes KYC pendentes.
-- Autorizar saques Pix pendentes.
-- Resolver ou dispensar denuncias pendentes.
-- Acompanhar os contadores operacionais na tela inicial do painel.
+- Inicio: filas para resolver e numeros reais (contas, valor pago e ganho da Wellcome).
+- Saques Pix: aprovar pendentes, consultar no Asaas os que estao em processamento e conferir as carteiras.
+- Identidades: revisar, aprovar ou recusar verificacoes (KYC) pendentes.
+- Denuncias: resolver, descartar, cancelar o evento, remover a avaliacao e suspender ou reativar a conta.

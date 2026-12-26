@@ -3,7 +3,15 @@ export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
   devtools: { enabled: true },
   modules: ['@nuxtjs/tailwindcss'],
-  css: ['~/assets/css/main.css'],
+  css: ['@fontsource-variable/inter/index.css', '~/assets/css/main.css'],
+  app: {
+    head: {
+      htmlAttrs: { lang: 'pt-BR' },
+      viewport: 'width=device-width, initial-scale=1, viewport-fit=cover',
+      meta: [{ name: 'theme-color', content: '#FF8C42' }],
+      link: [{ rel: 'apple-touch-icon', href: '/apple-touch-icon.png' }],
+    },
+  },
   runtimeConfig: {
     public: {
       apiUrl: process.env.API_URL || 'http://localhost:3000',

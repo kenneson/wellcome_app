@@ -75,7 +75,7 @@ export async function ensureAdminSession() {
 export async function adminFetch(path: string, init: RequestInit = {}) {
   const token = await getAdminAccessToken();
   if (!token) {
-    throw new Error('Sessao expirada. Faca login novamente.');
+    throw new Error('Sessão expirada. Entre de novo.');
   }
 
   const config = getPublicConfig();
@@ -90,4 +90,24 @@ export async function adminFetch(path: string, init: RequestInit = {}) {
     ...init,
     headers,
   });
+}
+
+/** Calls the API and returns its JSON, or throws with the server's message so the screen can show why. */
+export async function adminRequest<T = any>(path: string, init: RequestInit = {}, fallback = 'Não foi possível concluir a ação.'): Promise<T> {
+  let response: Response;
+  try {
+    response = await adminFetch(path, init);
+  } catch (error) {
+    // fetch reports a lost connection as a TypeError with a browser message in English.
+    if (error instanceof TypeError) throw new Error('Sem conexão com o servidor. Tente de novo.');
+    throw error;
+  }
+
+  if (response.ok) {
+    return response.status === 204 ? (undefined as T) : response.json();
+  }
+
+  const payload = await response.json().catch(() => null);
+  const message = payload?.message;
+  throw new Error(message && message !== 'Internal server error' ? message : fallback);
 }

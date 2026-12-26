@@ -1,191 +1,209 @@
 <template>
-  <div>
-    <div class="mb-8 flex justify-between items-end">
-      <div>
-        <h2 class="text-3xl font-bold text-white tracking-tight">Gestao de Saques</h2>
-        <p class="text-slate-400 mt-1">Aprove solicitacoes de PIX pendentes dos anfitrioes.</p>
-      </div>
-    </div>
+  <div class="space-y-8">
+    <section>
+      <FilterTabs v-model="filter" class="mb-5" :options="[{ value: 'OPEN', label: `Em aberto (${openCount})` }, { value: 'ALL', label: 'Todos' }]" />
 
-    <div v-if="loading" class="text-slate-400">Carregando dados financeiros...</div>
-    <div v-else-if="error" class="bg-red-500/10 border border-red-500/20 text-red-400 p-4 rounded-xl">
-      {{ error }}
-    </div>
+      <ListState :loading="loading" :error="error" :empty="visible.length ? '' : filter === 'OPEN' ? 'Nenhum saque esperando.' : 'Nenhum saque foi pedido ainda.'" @retry="load">
+        <ul class="grid items-start gap-4 lg:grid-cols-2">
+          <li v-for="item in visible" :key="item.id" class="card p-5">
+            <div class="flex items-start justify-between gap-3">
+              <p class="min-w-0 break-words font-bold">{{ item.userName || 'Anfitrião sem nome' }}</p>
+              <StatusBadge :tone="statuses[item.status]?.tone ?? 'neutral'">{{ statuses[item.status]?.label ?? item.status }}</StatusBadge>
+            </div>
+            <p class="mt-2 text-3xl font-extrabold tracking-tight">{{ formatMoney(item.amount) }}</p>
 
-    <div v-else class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
-      <div class="overflow-x-auto">
-        <table class="w-full text-left text-sm text-slate-300">
-          <thead class="text-xs uppercase bg-slate-800/50 text-slate-400">
-            <tr>
-              <th scope="col" class="px-6 py-4 font-semibold">Anfitriao / ID</th>
-              <th scope="col" class="px-6 py-4 font-semibold">Valor</th>
-              <th scope="col" class="px-6 py-4 font-semibold">Chave PIX</th>
-              <th scope="col" class="px-6 py-4 font-semibold">Data da Solicitacao</th>
-              <th scope="col" class="px-6 py-4 font-semibold">Status</th>
-              <th scope="col" class="px-6 py-4 font-semibold text-right">Acao</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-slate-800">
-            <tr v-for="wd in withdrawals" :key="wd.id" class="hover:bg-slate-800/30 transition-colors">
-              <td class="px-6 py-4 font-medium text-white">
-                <div class="font-semibold">{{ wd.userName || 'Anfitriao desconhecido' }}</div>
-                <div class="text-xs text-slate-500 mt-0.5 font-mono">{{ wd.userId }}</div>
-              </td>
-              <td class="px-6 py-4 font-medium text-emerald-400">
-                R$ {{ Number(wd.amount).toFixed(2).replace('.', ',') }}
-              </td>
-              <td class="px-6 py-4 text-slate-400">
-                <span class="block">{{ wd.pixKey }}</span>
-                <span class="text-xs text-slate-500">{{ wd.pixKeyType || 'Nao definido' }}</span>
-              </td>
-              <td class="px-6 py-4 text-slate-400">
-                {{ new Date(wd.createdAt).toLocaleString('pt-BR') }}
-              </td>
-              <td class="px-6 py-4">
-                <span v-if="wd.status === 'PENDING'" class="bg-yellow-500/10 text-yellow-500 text-xs font-medium px-2.5 py-1 rounded-full border border-yellow-500/20">
-                  Pendente
-                </span>
-                <span v-else-if="wd.status === 'COMPLETED'" class="bg-emerald-500/10 text-emerald-500 text-xs font-medium px-2.5 py-1 rounded-full border border-emerald-500/20">
-                  Concluido
-                </span>
-                <span v-else-if="wd.status === 'FAILED'" class="bg-red-500/10 text-red-500 text-xs font-medium px-2.5 py-1 rounded-full border border-red-500/20">
-                  Falhou
-                </span>
-                <span v-else-if="wd.status === 'PROCESSING'" class="bg-blue-500/10 text-blue-400 text-xs font-medium px-2.5 py-1 rounded-full border border-blue-500/20">
-                  Em processamento
-                </span>
-                <span v-else class="bg-slate-500/10 text-slate-400 text-xs font-medium px-2.5 py-1 rounded-full border border-slate-500/20">
-                  {{ wd.status }}
-                </span>
-              </td>
-              <td class="px-6 py-4 text-right">
-                <button 
-                  v-if="wd.status === 'PENDING'"
-                  @click="approveWithdrawal(wd.id)"
-                  :disabled="processingId === wd.id"
-                  class="bg-emerald-500 hover:bg-emerald-600 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-medium px-4 py-2 rounded-xl transition-all shadow-lg shadow-emerald-500/20"
-                >
-                  <span v-if="processingId === wd.id">Processando...</span>
-                  <span v-else>Aprovar PIX</span>
-                </button>
-                <button
-                  v-else-if="wd.status === 'PROCESSING'"
-                  @click="reconcileWithdrawal(wd.id)"
-                  :disabled="processingId === wd.id"
-                  class="bg-blue-500 hover:bg-blue-600 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-medium px-4 py-2 rounded-xl transition-all"
-                >
-                  <span v-if="processingId === wd.id">Consultando...</span>
-                  <span v-else>Conciliar</span>
-                </button>
-                <div v-else-if="wd.providerEndToEndId" class="text-xs text-slate-500 uppercase tracking-wider">
-                  {{ wd.providerEndToEndId.substring(0, 12) }}...
-                </div>
-              </td>
-            </tr>
-            
-            <tr v-if="withdrawals.length === 0 && !loading">
-              <td colspan="6" class="px-6 py-12 text-center text-slate-500">
-                Nenhuma solicitacao de saque encontrada.
-              </td>
-            </tr>
-          </tbody>
-        </table>
+            <dl class="mt-4 space-y-3 rounded-2xl bg-paper p-4">
+              <div>
+                <dt class="text-sm text-muted">Chave Pix{{ item.pixKeyType ? ` (${pixTypes[item.pixKeyType] ?? item.pixKeyType})` : '' }}</dt>
+                <dd class="break-all font-semibold">{{ item.pixKey }}</dd>
+              </div>
+              <div>
+                <dt class="text-sm text-muted">Pedido em</dt>
+                <dd class="font-semibold">{{ formatDateTime(item.createdAt) }}</dd>
+              </div>
+              <div v-if="item.providerEndToEndId">
+                <dt class="text-sm text-muted">Comprovante Pix</dt>
+                <dd class="break-all font-semibold">{{ item.providerEndToEndId }}</dd>
+              </div>
+            </dl>
+
+            <p v-if="item.failureReason" class="mt-3 text-danger">{{ item.failureReason }}</p>
+
+            <button v-if="item.status === 'PENDING'" type="button" class="btn btn-primary mt-4 w-full" :disabled="Boolean(busyId)" @click="approve(item)">
+              {{ busyId === item.id ? 'Enviando...' : 'Aprovar e enviar Pix' }}
+            </button>
+            <button v-else-if="item.status === 'PROCESSING'" type="button" class="btn btn-secondary mt-4 w-full" :disabled="Boolean(busyId)" @click="reconcile(item)">
+              <AppIcon name="refresh" class="h-5 w-5" />
+              {{ busyId === item.id ? 'Consultando...' : 'Consultar no Asaas' }}
+            </button>
+          </li>
+        </ul>
+      </ListState>
+    </section>
+
+    <section class="card p-5">
+      <div class="flex items-start gap-3">
+        <AppIcon name="scale" class="mt-0.5 h-6 w-6 shrink-0 text-orange-deep" />
+        <div class="min-w-0 flex-1">
+          <h2 class="text-lg font-bold">Conferência das carteiras</h2>
+          <p class="text-ink-soft">Compara o saldo de cada anfitrião com os pagamentos dele. O servidor também faz isso sozinho.</p>
+        </div>
       </div>
-    </div>
+
+      <div v-if="report" class="mt-4 rounded-2xl bg-paper p-4">
+        <p class="font-bold" :class="reportIssues ? 'text-danger' : 'text-green'">
+          {{ reportIssues ? `${reportIssues} ${reportIssues === 1 ? 'ponto' : 'pontos'} para verificar` : 'Todos os saldos batem' }}
+        </p>
+        <p class="text-sm text-muted">Última conferência em {{ formatDateTime(report.finishedAt) }}</p>
+        <ul v-if="reportIssues" class="mt-3 space-y-3">
+          <li v-for="violation in report.violations" :key="`${violation.kind}-${violation.userId}`">
+            <p class="font-semibold">{{ violation.kind === 'pending_balance_mismatch' ? 'Saldo retido diferente dos pagamentos' : 'Saldo diferente do extrato' }}</p>
+            <p>Está {{ formatMoney(violation.actual) }}, deveria ser {{ formatMoney(violation.expected) }}</p>
+            <p class="break-all text-sm text-muted">Conta {{ violation.userId }}</p>
+          </li>
+          <li v-if="report.stalledReleases">{{ report.stalledReleases }} pagamento(s) retido(s) além do prazo</li>
+          <li v-if="report.releaseFailures">{{ report.releaseFailures }} liberação(ões) de saldo com falha</li>
+        </ul>
+      </div>
+      <p v-else-if="reportError" class="mt-4 text-danger">{{ reportError }}</p>
+
+      <button type="button" class="btn btn-secondary mt-4 w-full sm:w-auto" :disabled="checking" @click="runCheck">
+        <AppIcon name="refresh" class="h-5 w-5" />
+        {{ checking ? 'Conferindo...' : 'Conferir agora' }}
+      </button>
+    </section>
   </div>
 </template>
 
-<script setup>
-import { ref, onMounted } from 'vue';
-import { adminFetch } from '../../lib/admin-api';
+<script setup lang="ts">
+import { adminRequest } from '../../lib/admin-api';
+import type { BadgeTone } from '../../components/StatusBadge.vue';
 
-definePageMeta({
-  middleware: ['admin-auth'],
-})
+definePageMeta({ middleware: ['admin-auth'], title: 'Saques Pix' });
+useHead({ title: 'Saques Pix | Painel Wellcome' });
 
-useHead({
-  title: 'Saques Pendentes | Wellcome Admin',
-})
+interface Withdrawal {
+  id: string;
+  userName: string | null;
+  amount: number;
+  status: string;
+  pixKey: string;
+  pixKeyType: string | null;
+  providerEndToEndId: string | null;
+  failureReason: string | null;
+  createdAt: string;
+}
 
-const withdrawals = ref([]);
+interface SettlementReport {
+  finishedAt: string;
+  releaseFailures: number;
+  stalledReleases: number;
+  violations: { userId: string; kind: string; actual: number; expected: number }[];
+}
+
+const statuses: Record<string, { label: string; tone: BadgeTone }> = {
+  PENDING: { label: 'Pendente', tone: 'waiting' },
+  PROCESSING: { label: 'Em processamento', tone: 'progress' },
+  COMPLETED: { label: 'Pago', tone: 'done' },
+  FAILED: { label: 'Falhou', tone: 'failed' },
+};
+const pixTypes: Record<string, string> = { CPF: 'CPF', CNPJ: 'CNPJ', EMAIL: 'e-mail', PHONE: 'telefone', EVP: 'aleatória' };
+
+const { ask } = useActionDialog();
+const { success, failure } = useToast();
+const { refresh: refreshOverview } = useOverview();
+
+const withdrawals = ref<Withdrawal[]>([]);
 const loading = ref(true);
 const error = ref('');
-const processingId = ref(null);
+const busyId = ref('');
+const filter = ref('OPEN');
+const report = ref<SettlementReport | null>(null);
+const reportError = ref('');
+const checking = ref(false);
 
-const fetchWithdrawals = async () => {
+const isOpen = (item: Withdrawal) => item.status === 'PENDING' || item.status === 'PROCESSING';
+const openCount = computed(() => withdrawals.value.filter(isOpen).length);
+const visible = computed(() => (filter.value === 'ALL' ? withdrawals.value : withdrawals.value.filter(isOpen)));
+const reportIssues = computed(() => (report.value
+  ? report.value.violations.length + report.value.stalledReleases + report.value.releaseFailures
+  : 0));
+
+async function fetchWithdrawals() {
+  withdrawals.value = await adminRequest<Withdrawal[]>('/admin/withdrawals', {}, 'Não foi possível carregar os saques.');
+}
+
+async function load() {
+  loading.value = true;
+  error.value = '';
   try {
-    const response = await adminFetch('/admin/withdrawals');
-    if (!response.ok) {
-      const payload = await response.json().catch(() => ({}));
-      throw new Error(payload.message || 'Falha ao carregar saques');
-    }
-
-    withdrawals.value = await response.json();
+    await fetchWithdrawals();
   } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Failed to load data';
+    error.value = err instanceof Error ? err.message : 'Não foi possível carregar os saques.';
   } finally {
     loading.value = false;
   }
 }
 
-const approveWithdrawal = async (id) => {
-  if (!confirm('Tem certeza? O valor sera transferido da conta Asaas para a chave PIX do anfitriao.')) return;
-
-  processingId.value = id;
-
+async function runAction(item: Withdrawal, action: () => Promise<string>) {
+  busyId.value = item.id;
   try {
-    const response = await adminFetch(`/admin/withdrawals/${id}/approve`, {
-      method: 'POST',
-    });
-
-    if (!response.ok) {
-      const payload = await response.json().catch(() => ({}));
-      throw new Error(payload.message || 'Falha ao aprovar saque');
-    }
-
-    const result = await response.json();
-    const index = withdrawals.value.findIndex((w) => w.id === id);
-    if (index !== -1) {
-      withdrawals.value[index] = { ...withdrawals.value[index], ...result };
-    }
-
-    alert(
-      result.status === 'COMPLETED'
-        ? 'PIX concluido com sucesso.'
-        : 'Transferencia enviada ao Asaas e ainda em processamento. Use Conciliar antes de qualquer nova acao.'
-    );
+    success(await action());
   } catch (err) {
-    alert(`Erro ao enviar PIX: ${err instanceof Error ? err.message : 'Erro desconhecido'}`);
-  } finally {
-    processingId.value = null;
+    failure(err);
+  }
+  // A refused transfer also changes the withdrawal, so read the list again either way.
+  await Promise.all([fetchWithdrawals().catch(failure), refreshOverview()]);
+  busyId.value = '';
+}
+
+async function approve(item: Withdrawal) {
+  const answer = await ask({
+    title: `Enviar ${formatMoney(item.amount)}?`,
+    message: `O valor sai da conta Asaas para a chave Pix ${item.pixKey}, de ${item.userName || 'anfitrião sem nome'}. Não dá para desfazer.`,
+    confirmLabel: 'Enviar Pix',
+  });
+  if (answer === null) return;
+
+  await runAction(item, async () => {
+    const result = await adminRequest<Withdrawal>(`/admin/withdrawals/${item.id}/approve`, { method: 'POST' }, 'Não foi possível aprovar o saque.');
+    return result.status === 'COMPLETED'
+      ? 'Pix enviado.'
+      : 'O Asaas recebeu a transferência e ainda está processando. Consulte antes de qualquer nova ação.';
+  });
+}
+
+async function reconcile(item: Withdrawal) {
+  await runAction(item, async () => {
+    const result = await adminRequest<Withdrawal>(`/admin/withdrawals/${item.id}/reconcile`, { method: 'POST' }, 'Não foi possível consultar o saque.');
+    if (result.status === 'COMPLETED') return 'O Asaas confirmou a transferência.';
+    if (result.status === 'FAILED') return 'A transferência falhou e o saldo voltou para o anfitrião.';
+    return 'A transferência continua em processamento.';
+  });
+}
+
+async function fetchReport() {
+  try {
+    report.value = (await adminRequest('/admin/finance/reconciliation', {}, 'Não foi possível carregar a conferência.')).report;
+  } catch (err) {
+    reportError.value = err instanceof Error ? err.message : 'Não foi possível carregar a conferência.';
   }
 }
 
-const reconcileWithdrawal = async (id) => {
-  processingId.value = id;
+async function runCheck() {
+  checking.value = true;
   try {
-    const response = await adminFetch(`/admin/withdrawals/${id}/reconcile`, { method: 'POST' });
-    if (!response.ok) {
-      const payload = await response.json().catch(() => ({}));
-      throw new Error(payload.message || 'Falha ao conciliar saque');
-    }
-
-    const result = await response.json();
-    const index = withdrawals.value.findIndex((w) => w.id === id);
-    if (index !== -1) withdrawals.value[index] = { ...withdrawals.value[index], ...result };
-    alert(
-      result.status === 'COMPLETED'
-        ? 'Transferencia confirmada no Asaas.'
-        : result.status === 'FAILED'
-          ? 'Transferencia falhou e o saldo foi devolvido ao anfitriao.'
-          : 'Transferencia continua em processamento.'
-    );
+    report.value = (await adminRequest('/admin/finance/reconciliation/run', { method: 'POST' }, 'Não foi possível conferir agora.')).report;
+    success('Conferência concluída.');
   } catch (err) {
-    alert(`Erro ao conciliar: ${err instanceof Error ? err.message : 'Erro desconhecido'}`);
+    failure(err);
   } finally {
-    processingId.value = null;
+    checking.value = false;
   }
 }
 
-onMounted(() => fetchWithdrawals())
+onMounted(() => {
+  load();
+  fetchReport();
+});
 </script>

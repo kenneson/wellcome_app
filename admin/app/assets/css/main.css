@@ -3,7 +3,46 @@
 @tailwind utilities;
 
 @layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
   body {
-    @apply bg-slate-950 text-slate-100 antialiased;
+    @apply bg-paper font-sans text-ink antialiased;
+  }
+
+  :focus-visible {
+    @apply outline outline-2 outline-offset-2 outline-orange-deep;
+  }
+}
+
+@layer components {
+  .card {
+    @apply rounded-3xl border border-line bg-surface;
+  }
+
+  .btn {
+    @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-full px-5 text-center text-base font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .btn-primary {
+    @apply bg-orange-deep text-white hover:bg-orange-darker;
+  }
+
+  .btn-secondary {
+    @apply border border-line bg-surface text-ink hover:bg-paper;
+  }
+
+  .btn-danger {
+    @apply border border-danger-line bg-danger-soft text-danger hover:bg-danger-line;
+  }
+
+  .btn-danger-solid {
+    @apply bg-danger text-white hover:opacity-90;
+  }
+
+  /* 16px text keeps Safari on iPhone from zooming in when the field is tapped. */
+  .field {
+    @apply min-h-12 w-full rounded-2xl border border-line bg-surface px-4 py-3 text-base text-ink outline-none placeholder:text-muted focus:border-orange-deep;
   }
 }
