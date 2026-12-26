@@ -20,6 +20,17 @@ export class ForbiddenRequestError extends Error {
 export interface AuthenticatedUserContext {
     userId: string;
     role: Role;
+    /** An administrator signed in without the second factor, so treated as a regular user. */
+    secondFactorMissing?: boolean;
+}
+
+/** Only read after Supabase accepted the token, so the claims can be trusted. */
+function hasSecondFactor(accessToken: string): boolean {
+    try {
+        return JSON.parse(Buffer.from(accessToken.split('.')[1], 'base64url').toString()).aal === 'aal2';
+    } catch {
+        return false;
+    }
 }
 
 async function resolveAuthenticatedUserContext(accessToken: string): Promise<AuthenticatedUserContext> {
@@ -36,6 +47,10 @@ async function resolveAuthenticatedUserContext(accessToken: string): Promise<Aut
 
     if (!profile) {
         throw new UnauthorizedRequestError('User profile not found');
+    }
+
+    if (profile.role === Role.ADMIN && process.env.ADMIN_REQUIRE_MFA === 'true' && !hasSecondFactor(accessToken)) {
+        return { userId: data.user.id, role: Role.USER, secondFactorMissing: true };
     }
 
     return {
@@ -86,6 +101,9 @@ export async function getOptionalAuthenticatedUserContext(request: FastifyReques
 export async function requireAdminUser(request: FastifyRequest): Promise<AuthenticatedUserContext> {
     const context = await getAuthenticatedUserContext(request);
 
+    if (context.secondFactorMissing) {
+        throw new ForbiddenRequestError('Second factor is required');
+    }
     if (context.role !== Role.ADMIN) {
         throw new ForbiddenRequestError('Admin access is required');
     }

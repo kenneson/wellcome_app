@@ -1,12 +1,11 @@
-import { ensureAdminSession } from '../lib/admin-api';
+import { ensureAdminSession, hasSecondFactor } from '../lib/admin-api';
 
 export default defineNuxtRouteMiddleware(async (to) => {
   if (import.meta.server || to.path === '/login') {
     return;
   }
 
-  const admin = await ensureAdminSession();
-  if (!admin) {
+  if (!await hasSecondFactor() || !await ensureAdminSession()) {
     return navigateTo('/login');
   }
 });
