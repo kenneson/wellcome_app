@@ -55,4 +55,14 @@ describe('DeleteUserAccountUseCase', () => {
         expect(repository.deleteAccount).not.toHaveBeenCalled();
         expect(gateway.deleteAuthUser).not.toHaveBeenCalled();
     });
+
+    it('still deletes the account when Apple does not answer', async () => {
+        jest.spyOn(console, 'error').mockImplementation(() => undefined);
+        const apple = { revoke: jest.fn().mockRejectedValue(new Error('Apple unavailable')) };
+
+        await new DeleteUserAccountUseCase(repository, gateway, apple).execute(userId, 'apple-code');
+
+        expect(apple.revoke).toHaveBeenCalledWith('apple-code');
+        expect(gateway.deleteAuthUser).toHaveBeenCalledWith(userId);
+    });
 });

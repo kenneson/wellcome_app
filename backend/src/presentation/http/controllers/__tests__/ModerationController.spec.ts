@@ -33,6 +33,10 @@ describe('ModerationController', () => {
             listBlockedIds: jest.fn(),
             listIdsBlockedEitherWay: jest.fn(),
             isBlockedEitherWay: jest.fn(),
+            canReport: jest.fn().mockResolvedValue(true),
+            setSuspension: jest.fn(),
+            deleteReview: jest.fn(),
+            findEventHostId: jest.fn(),
         };
         controller = new ModerationController(repo);
         jest.clearAllMocks();
@@ -72,5 +76,51 @@ describe('ModerationController', () => {
         );
 
         expect(reply.status).toHaveBeenCalledWith(404);
+    });
+
+    it('não registra denúncia de mensagem que a pessoa não pode ver', async () => {
+        mockedAuth.getAuthenticatedUserId.mockResolvedValue(USER_A);
+        repo.canReport.mockResolvedValue(false);
+        const reply = makeReply();
+
+        await controller.createReport({ body: { targetType: 'MESSAGE', targetId: USER_B, reason: 'HARASSMENT' } } as any, reply);
+
+        expect(reply.status).toHaveBeenCalledWith(404);
+        expect(repo.createReport).not.toHaveBeenCalled();
+    });
+
+    it('exige motivo para suspender uma conta', async () => {
+        mockedAuth.requireAdminUser.mockResolvedValue({ userId: 'admin-1', role: 'ADMIN' as any });
+        repo.setSuspension.mockResolvedValue(true);
+        const reply = makeReply();
+
+        await controller.suspendUser({ params: { id: USER_B }, body: { reason: '' } } as any, reply);
+        expect(repo.setSuspension).not.toHaveBeenCalled();
+
+        await controller.suspendUser({ params: { id: USER_B }, body: { reason: 'Golpe confirmado' } } as any, reply);
+        expect(repo.setSuspension).toHaveBeenCalledWith(USER_B, 'Golpe confirmado');
+    });
+
+    it('quem não é administrador não suspende nem remove', async () => {
+        mockedAuth.requireAdminUser.mockRejectedValue(new mockedAuth.ForbiddenRequestError());
+        const reply = makeReply();
+
+        await controller.suspendUser({ params: { id: USER_B }, body: { reason: 'Teste' } } as any, reply);
+        await controller.removeReview({ params: { id: USER_B } } as any, reply);
+
+        expect(reply.status).toHaveBeenCalledWith(403);
+        expect(repo.setSuspension).not.toHaveBeenCalled();
+        expect(repo.deleteReview).not.toHaveBeenCalled();
+    });
+
+    it('remove o evento pelo mesmo caminho do cancelamento, que devolve o dinheiro', async () => {
+        mockedAuth.requireAdminUser.mockResolvedValue({ userId: 'admin-1', role: 'ADMIN' as any });
+        repo.findEventHostId.mockResolvedValue(USER_A);
+        const execute = jest.fn().mockResolvedValue({ outcome: 'CANCELLED', cancellationFee: 0 });
+
+        await new ModerationController(repo, { execute })
+            .removeEvent({ params: { id: 'e1' }, body: { reason: 'Evento falso' } } as any, makeReply());
+
+        expect(execute).toHaveBeenCalledWith('e1', USER_A, 'Removido pela moderação: Evento falso');
     });
 });

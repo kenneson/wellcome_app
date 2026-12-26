@@ -4,6 +4,7 @@ import { UserRepository } from '../../domain/repositories/UserRepository';
 import { CreateEventDTO, Event } from '../../domain/entities/Event';
 import { QuestionType } from '../../domain/value-objects/QuestionType';
 import { INVALID_EVENT_PRICE_MESSAGE, isValidEventPrice } from '../../domain/constants/payments';
+import { CONTENT_NOT_ALLOWED_MESSAGE, hasForbiddenContent } from '../../domain/services/ContentPolicy';
 import { EventCreationError } from '../errors/EventCreationError';
 
 export class CreateEventUseCase {
@@ -29,6 +30,11 @@ export class CreateEventUseCase {
             throw new EventCreationError('INVALID_EVENT_PRICE', INVALID_EVENT_PRICE_MESSAGE, {
                 price: INVALID_EVENT_PRICE_MESSAGE,
             });
+        }
+
+        const { title, description, dishes, questions, rules, facilities } = data;
+        if (hasForbiddenContent([title, description, dishes, questions, rules, facilities])) {
+            throw new EventCreationError('CONTENT_NOT_ALLOWED', CONTENT_NOT_ALLOWED_MESSAGE);
         }
 
         // Validate host exists

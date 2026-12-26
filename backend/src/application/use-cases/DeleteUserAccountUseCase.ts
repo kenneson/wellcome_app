@@ -1,5 +1,5 @@
 import { UserRepository } from '../../domain/repositories/UserRepository';
-import { AccountDeletionGateway } from '../../domain/services/AccountDeletionGateway';
+import { AccountDeletionGateway, AppleSignInGateway } from '../../domain/services/AccountDeletionGateway';
 
 export class DeleteUserAccountBlockedError extends Error {
     constructor(public readonly blockers: string[]) {
@@ -11,10 +11,11 @@ export class DeleteUserAccountBlockedError extends Error {
 export class DeleteUserAccountUseCase {
     constructor(
         private readonly userRepository: UserRepository,
-        private readonly accountDeletionGateway: AccountDeletionGateway
+        private readonly accountDeletionGateway: AccountDeletionGateway,
+        private readonly appleSignIn?: AppleSignInGateway
     ) { }
 
-    async execute(userId: string): Promise<void> {
+    async execute(userId: string, appleAuthorizationCode?: string): Promise<void> {
         const user = await this.userRepository.findById(userId);
 
         if (!user) {
@@ -25,6 +26,12 @@ export class DeleteUserAccountUseCase {
 
         if (blockers.length > 0) {
             throw new DeleteUserAccountBlockedError(blockers);
+        }
+
+        if (appleAuthorizationCode) {
+            // The person's right to delete the account doesn't depend on Apple answering.
+            await this.appleSignIn?.revoke(appleAuthorizationCode)
+                .catch((error) => console.error('Apple sign-in revocation failed', error));
         }
 
         await this.accountDeletionGateway.deleteOwnedStorageObjects(userId);

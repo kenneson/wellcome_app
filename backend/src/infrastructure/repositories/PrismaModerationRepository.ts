@@ -1,8 +1,43 @@
-import { Report, ReportStatus } from '@prisma/client';
+import { Report, ReportStatus, ReportTargetType, Role } from '@prisma/client';
 import { CreateReportDTO, ModerationRepository, ReportWithContext } from '../../domain/repositories/ModerationRepository';
 import { prisma } from '../database/prismaClient';
 
 export class PrismaModerationRepository implements ModerationRepository {
+    async canReport(reporterId: string, targetType: ReportTargetType, targetId: string): Promise<boolean> {
+        const where = { id: targetId };
+        const select = { id: true } as const;
+        if (targetType === 'EVENT') return Boolean(await prisma.event.findUnique({ where, select }));
+        if (targetType === 'USER') return Boolean(await prisma.user.findUnique({ where, select }));
+        if (targetType === 'REVIEW') return Boolean(await prisma.eventReview.findUnique({ where, select }));
+        // Messages are private: only who is in the conversation can report one, and not their own.
+        return Boolean(await prisma.chatMessage.findFirst({
+            where: {
+                id: targetId,
+                senderId: { not: reporterId },
+                conversation: { OR: [{ hostId: reporterId }, { guestId: reporterId }] },
+            },
+            select,
+        }));
+    }
+
+    async setSuspension(userId: string, reason: string | null): Promise<boolean> {
+        const result = await prisma.user.updateMany({
+            where: { id: userId, role: Role.USER },
+            data: { suspendedAt: reason === null ? null : new Date(), suspensionReason: reason },
+        });
+        return result.count > 0;
+    }
+
+    async deleteReview(reviewId: string): Promise<boolean> {
+        const result = await prisma.eventReview.deleteMany({ where: { id: reviewId } });
+        return result.count > 0;
+    }
+
+    async findEventHostId(eventId: string): Promise<string | null> {
+        const event = await prisma.event.findUnique({ where: { id: eventId }, select: { hostId: true } });
+        return event?.hostId ?? null;
+    }
+
     async createReport(data: CreateReportDTO): Promise<Report> {
         return prisma.report.create({
             data: {
@@ -24,18 +59,23 @@ export class PrismaModerationRepository implements ModerationRepository {
 
         // Resolve o alvo por tipo (targetId é polimórfico, sem FK). Batch por tipo.
         const idsOf = (t: string) => reports.filter((r) => r.targetType === t).map((r) => r.targetId);
-        const [events, users, reviews] = await Promise.all([
+        const person = { select: { id: true, fullName: true, suspendedAt: true } };
+        const [events, users, reviews, messages] = await Promise.all([
             prisma.event.findMany({
                 where: { id: { in: idsOf('EVENT') } },
-                select: { id: true, title: true, host: { select: { fullName: true } } },
+                select: { id: true, title: true, cancelledAt: true, host: person },
             }),
             prisma.user.findMany({
                 where: { id: { in: idsOf('USER') } },
-                select: { id: true, fullName: true },
+                ...person,
             }),
             prisma.eventReview.findMany({
                 where: { id: { in: idsOf('REVIEW') } },
-                select: { id: true, comment: true, user: { select: { fullName: true } }, event: { select: { title: true } } },
+                select: { id: true, comment: true, user: person, event: { select: { title: true } } },
+            }),
+            prisma.chatMessage.findMany({
+                where: { id: { in: idsOf('MESSAGE') } },
+                select: { id: true, body: true, sender: person },
             }),
         ]);
 
@@ -43,23 +83,34 @@ export class PrismaModerationRepository implements ModerationRepository {
         const userMap = new Map(users.map((u) => [u.id, u]));
         const reviewMap = new Map(reviews.map((r) => [r.id, r]));
 
+        const messageMap = new Map(messages.map((m) => [m.id, m]));
+
         return reports.map((r) => {
+            let author: ReportWithContext['author'] = null;
             let targetLabel = '';
             let targetDetail = '';
             if (r.targetType === 'EVENT') {
                 const e = eventMap.get(r.targetId);
-                targetLabel = e?.title ?? '(evento removido)';
+                author = e?.host ?? null;
+                targetLabel = e ? `${e.title}${e.cancelledAt ? ' (cancelado)' : ''}` : '(evento removido)';
                 targetDetail = e?.host?.fullName ? `Anfitrião: ${e.host.fullName}` : '';
             } else if (r.targetType === 'USER') {
+                author = userMap.get(r.targetId) ?? null;
                 targetLabel = userMap.get(r.targetId)?.fullName ?? '(usuário removido)';
             } else if (r.targetType === 'REVIEW') {
                 const rv = reviewMap.get(r.targetId);
                 targetLabel = rv?.comment || '(avaliação sem texto)';
-                const author = rv?.user?.fullName;
-                targetDetail = author ? `Autor: ${author}${rv?.event?.title ? ` · ${rv.event.title}` : ''}` : '';
+                author = rv?.user ?? null;
+                if (!rv) targetLabel = '(avaliação removida)';
+                targetDetail = author?.fullName ? `Autor: ${author.fullName}${rv?.event?.title ? ` · ${rv.event.title}` : ''}` : '';
+            } else if (r.targetType === 'MESSAGE') {
+                const message = messageMap.get(r.targetId);
+                author = message?.sender ?? null;
+                targetLabel = message?.body ?? '(mensagem removida)';
+                targetDetail = author?.fullName ? `Autor: ${author.fullName}` : '';
             }
             const { reporter, ...rest } = r;
-            return { ...rest, reporterName: reporter?.fullName ?? null, targetLabel, targetDetail };
+            return { ...rest, reporterName: reporter?.fullName ?? null, targetLabel, targetDetail, author };
         });
     }
 

@@ -3,6 +3,7 @@ import { AppIcon as Ionicons } from '@/components/ui/icon';
 import { BorderRadius, Palette, Spacing } from '@/shared/constants/theme';
 import React, { useState } from 'react';
 import { ActivityIndicator, Alert, Modal, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { queryClient } from '@/shared/lib/react-query';
 import { friendlyErrorMessage } from '@/shared/lib/errorMessages';
 
 const REASONS: { value: ReportReason; label: string }[] = [
@@ -19,9 +20,12 @@ interface ReportSheetProps {
     onClose: () => void;
     targetType: ReportTargetType;
     targetId: string;
+    /** Offers to block this person as well. */
+    blockUserId?: string;
+    onBlocked?: () => void;
 }
 
-export function ReportSheet({ visible, onClose, targetType, targetId }: ReportSheetProps) {
+export function ReportSheet({ visible, onClose, targetType, targetId, blockUserId, onBlocked }: ReportSheetProps) {
     const [submitting, setSubmitting] = useState(false);
 
     async function submit(reason: ReportReason) {
@@ -36,6 +40,30 @@ export function ReportSheet({ visible, onClose, targetType, targetId }: ReportSh
         } finally {
             setSubmitting(false);
         }
+    }
+
+    function confirmBlock() {
+        if (!blockUserId || submitting) return;
+        Alert.alert('Bloquear esta pessoa?', 'Vocês não poderão trocar mensagens nem ver os eventos um do outro.', [
+            { text: 'Cancelar', style: 'cancel' },
+            {
+                text: 'Bloquear',
+                style: 'destructive',
+                onPress: async () => {
+                    try {
+                        setSubmitting(true);
+                        await moderationService.block(blockUserId);
+                        await queryClient.invalidateQueries({ queryKey: ['blockedIds'] });
+                        onClose();
+                        onBlocked?.();
+                    } catch (error) {
+                        Alert.alert('Erro', friendlyErrorMessage(error, 'Não foi possível bloquear.'));
+                    } finally {
+                        setSubmitting(false);
+                    }
+                },
+            },
+        ]);
     }
 
     return (
@@ -59,6 +87,12 @@ export function ReportSheet({ visible, onClose, targetType, targetId }: ReportSh
                         <Ionicons name="chevron-forward" size={18} color={Palette.muted} />
                     </TouchableOpacity>
                 ))}
+
+                {blockUserId && (
+                    <TouchableOpacity style={styles.block} onPress={confirmBlock} disabled={submitting} accessibilityRole="button">
+                        <Text style={styles.blockText}>Bloquear esta pessoa</Text>
+                    </TouchableOpacity>
+                )}
 
                 {submitting && (
                     <View style={styles.loading}>
@@ -107,6 +141,8 @@ const styles = StyleSheet.create({
         borderColor: Palette.lineSoft,
     },
     optionText: { fontSize: 15, fontWeight: '600', color: Palette.ink },
+    block: { minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+    blockText: { fontSize: 15, fontWeight: '800', color: Palette.danger },
     loading: { paddingVertical: Spacing.md },
     cancel: {
         marginTop: Spacing.sm,

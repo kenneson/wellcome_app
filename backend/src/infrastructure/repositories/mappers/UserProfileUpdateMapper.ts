@@ -24,5 +24,7 @@ export function mapUserProfileUpdate(data: Partial<User>) {
         pixKey: data.pixKey,
         pixKeyType: data.pixKeyType,
         pixKeyChangedAt: data.pixKeyChangedAt,
+        adultConfirmedAt: data.adultConfirmedAt,
+        termsAcceptedAt: data.termsAcceptedAt,
     };
 }

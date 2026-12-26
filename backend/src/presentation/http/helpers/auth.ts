@@ -17,6 +17,14 @@ export class ForbiddenRequestError extends Error {
     }
 }
 
+/** Extends the 401 error so every controller already answers it, with a message the person can read. */
+export class AccountSuspendedError extends UnauthorizedRequestError {
+    constructor() {
+        super('Sua conta está suspensa. Fale com o suporte para saber mais.');
+        this.name = 'AccountSuspendedError';
+    }
+}
+
 export interface AuthenticatedUserContext {
     userId: string;
     role: Role;
@@ -33,7 +41,7 @@ function hasSecondFactor(accessToken: string): boolean {
     }
 }
 
-async function resolveAuthenticatedUserContext(accessToken: string): Promise<AuthenticatedUserContext> {
+async function resolveAuthenticatedUserContext(accessToken: string, allowSuspended: boolean): Promise<AuthenticatedUserContext> {
     const { data, error } = await supabase.auth.getUser(accessToken);
 
     if (error || !data.user?.id) {
@@ -42,12 +50,14 @@ async function resolveAuthenticatedUserContext(accessToken: string): Promise<Aut
 
     const profile = await prisma.user.findUnique({
         where: { id: data.user.id },
-        select: { role: true },
+        select: { role: true, suspendedAt: true },
     });
 
     if (!profile) {
         throw new UnauthorizedRequestError('User profile not found');
     }
+
+    if (profile.suspendedAt && !allowSuspended) throw new AccountSuspendedError();
 
     if (profile.role === Role.ADMIN && process.env.ADMIN_REQUIRE_MFA === 'true' && !hasSecondFactor(accessToken)) {
         return { userId: data.user.id, role: Role.USER, secondFactorMissing: true };
@@ -75,8 +85,11 @@ function getBearerToken(request: FastifyRequest): string {
     return accessToken;
 }
 
-export async function getAuthenticatedUserContext(request: FastifyRequest): Promise<AuthenticatedUserContext> {
-    const context = await resolveAuthenticatedUserContext(getBearerToken(request));
+export async function getAuthenticatedUserContext(
+    request: FastifyRequest,
+    { allowSuspended = false }: { allowSuspended?: boolean } = {}
+): Promise<AuthenticatedUserContext> {
+    const context = await resolveAuthenticatedUserContext(getBearerToken(request), allowSuspended);
     // Lets the audit trail attribute the request to the verified user.
     request.authContext = context;
     return context;

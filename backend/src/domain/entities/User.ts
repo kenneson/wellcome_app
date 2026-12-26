@@ -27,6 +27,8 @@ export interface User {
     pixKey?: string | null;
     pixKeyType?: string | null;
     pixKeyChangedAt?: Date | null;
+    adultConfirmedAt?: Date | null;
+    termsAcceptedAt?: Date | null;
     kycStatus?: string | null;
     kycDocumentUrl?: string | null;
     kycSelfieUrl?: string | null;

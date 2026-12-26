@@ -34,6 +34,7 @@ describe('PrismaEventRepository.findAll', () => {
             where: {
                 eventDate: { gt: expect.any(Date) },
                 cancelledAt: null,
+                    host: { suspendedAt: null },
                 price: { gte: 20, lte: 80 },
                 eventType: 'DINNER',
                 cuisineTypes: { hasSome: ['Brasileira', 'Italiana'] },

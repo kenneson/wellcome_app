@@ -2,7 +2,7 @@ import { FastifyReply, FastifyRequest } from 'fastify';
 import { DeleteUserAccountBlockedError, DeleteUserAccountUseCase } from '../../../application/use-cases/DeleteUserAccountUseCase';
 import { GetUserProfileUseCase } from '../../../application/use-cases/GetUserProfileUseCase';
 import { UpdateUserProfileUseCase } from '../../../application/use-cases/UpdateUserProfileUseCase';
-import { getAuthenticatedUserId, getOptionalAuthenticatedUserContext, UnauthorizedRequestError } from '../helpers/auth';
+import { getAuthenticatedUserContext, getAuthenticatedUserId, getOptionalAuthenticatedUserContext, UnauthorizedRequestError } from '../helpers/auth';
 import { isEventOpenForRegistration } from '../../../domain/services/EventAvailability';
 import { isTrustedImageUrl } from '../../../domain/services/ImageUrlPolicy';
 import { InvalidPixKeyError } from '../../../domain/services/PixKeyValidation';
@@ -67,6 +67,8 @@ export class UserController {
                 pets: body.pets,
                 pixKey: body.pix_key,
                 pixKeyType: body.pix_key_type,
+                // The server decides the moment; the app can only say yes.
+                ...(body.confirm_adult_and_terms === true ? { adultConfirmedAt: new Date(), termsAcceptedAt: new Date() } : {}),
             };
 
             const user = await this.updateUserProfileUseCase.execute(id, updateData);
@@ -92,9 +94,11 @@ export class UserController {
 
     async deleteAccount(request: FastifyRequest, reply: FastifyReply) {
         try {
-            const authenticatedUserId = await getAuthenticatedUserId(request);
+            // A suspended person can still leave and take their data with them.
+            const { userId } = await getAuthenticatedUserContext(request, { allowSuspended: true });
+            const { appleAuthorizationCode } = (request.body ?? {}) as { appleAuthorizationCode?: string };
 
-            await this.deleteUserAccountUseCase.execute(authenticatedUserId);
+            await this.deleteUserAccountUseCase.execute(userId, appleAuthorizationCode);
 
             return reply.code(204).send();
         } catch (error) {

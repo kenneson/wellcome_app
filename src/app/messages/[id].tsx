@@ -4,7 +4,7 @@ import { BrandSheet, BrandStackHeader, HeaderIconButton } from '@/components/ui/
 import { ChatConversation, ChatMessage, chatService } from '@/services/api/ChatService';
 import { BorderRadius, Palette, Spacing } from '@/shared/constants/theme';
 import { supabase } from '@/shared/lib/supabase';
-import { Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useRef, useState } from 'react';
 import {
     ActivityIndicator,
@@ -12,6 +12,7 @@ import {
     FlatList,
     KeyboardAvoidingView,
     Platform,
+    Pressable,
     StyleSheet,
     Text,
     TextInput,
@@ -19,10 +20,13 @@ import {
     View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { goHome } from '@/shared/lib/navigation';
 import { friendlyErrorMessage } from '@/shared/lib/errorMessages';
 
 export default function ConversationScreen() {
     const { id } = useLocalSearchParams<{ id: string }>();
+    const router = useRouter();
+    const goBack = () => router.canGoBack() ? router.back() : goHome();
     const insets = useSafeAreaInsets();
     const listRef = useRef<FlatList<ChatMessage>>(null);
     const [conversation, setConversation] = useState<ChatConversation | null>(null);
@@ -32,6 +36,7 @@ export default function ConversationScreen() {
     const [loading, setLoading] = useState(true);
     const [sending, setSending] = useState(false);
     const [reportVisible, setReportVisible] = useState(false);
+    const [reportedMessageId, setReportedMessageId] = useState<string | null>(null);
 
     const load = useCallback(async (silent = false) => {
         if (!id) return;
@@ -104,7 +109,7 @@ export default function ConversationScreen() {
                     eyebrow={conversation?.event.title ? conversation.event.title.toUpperCase() : 'CONVERSA'}
                     title={other?.fullName || 'Participante'}
                     actions={(
-                        <HeaderIconButton icon="flag-outline" accessibilityLabel="Denunciar conversa" onPress={() => setReportVisible(true)} />
+                        <HeaderIconButton icon="flag-outline" accessibilityLabel="Denunciar conversa" onPress={() => { setReportedMessageId(null); setReportVisible(true); }} />
                     )}
                 />
 
@@ -113,7 +118,13 @@ export default function ConversationScreen() {
                         ref={listRef}
                         data={messages}
                         keyExtractor={(item) => item.id}
-                        renderItem={({ item }) => <MessageBubble message={item} mine={item.senderId === currentUserId} />}
+                        renderItem={({ item }) => (
+                            <MessageBubble
+                                message={item}
+                                mine={item.senderId === currentUserId}
+                                onReport={() => { setReportedMessageId(item.id); setReportVisible(true); }}
+                            />
+                        )}
                         contentContainerStyle={styles.messages}
                         onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: false })}
                         keyboardShouldPersistTaps="handled"
@@ -121,7 +132,7 @@ export default function ConversationScreen() {
                         ListHeaderComponent={
                             <View style={styles.contextCard}>
                                 <Ionicons name="shield-checkmark-outline" size={18} color={Palette.orangeDeep} />
-                                <Text style={styles.contextText}>Conversa vinculada ao evento. O histórico pode ser usado para suporte e análise de denúncias.</Text>
+                                <Text style={styles.contextText}>Conversa vinculada ao evento. O histórico pode ser usado para suporte e análise de denúncias. Para denunciar uma mensagem, toque nela e segure.</Text>
                             </View>
                         }
                     />
@@ -156,15 +167,17 @@ export default function ConversationScreen() {
                 <ReportSheet
                     visible={reportVisible}
                     onClose={() => setReportVisible(false)}
-                    targetType="USER"
-                    targetId={other.id}
+                    targetType={reportedMessageId ? 'MESSAGE' : 'USER'}
+                    targetId={reportedMessageId ?? other.id}
+                    blockUserId={other.id}
+                    onBlocked={goBack}
                 />
             )}
         </View>
     );
 }
 
-function MessageBubble({ message, mine }: { message: ChatMessage; mine: boolean }) {
+function MessageBubble({ message, mine, onReport }: { message: ChatMessage; mine: boolean; onReport: () => void }) {
     if (message.kind === 'SYSTEM') {
         const address = message.metadata?.type === 'ADDRESS_RELEASED';
         return (
@@ -176,12 +189,16 @@ function MessageBubble({ message, mine }: { message: ChatMessage; mine: boolean 
     }
     return (
         <View style={[styles.bubbleRow, mine ? styles.mineRow : styles.theirRow]}>
-            <View style={[styles.bubble, mine ? styles.mineBubble : styles.theirBubble]}>
+            <Pressable
+                style={[styles.bubble, mine ? styles.mineBubble : styles.theirBubble]}
+                onLongPress={mine ? undefined : onReport}
+                accessibilityHint={mine ? undefined : 'Toque e segure para denunciar esta mensagem'}
+            >
                 <Text style={[styles.messageText, mine && styles.mineText]}>{message.body}</Text>
                 <Text style={[styles.messageTime, mine && styles.mineTime]}>
                     {new Date(message.createdAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
                 </Text>
-            </View>
+            </Pressable>
         </View>
     );
 }

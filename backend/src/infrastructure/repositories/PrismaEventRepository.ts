@@ -82,6 +82,7 @@ export class PrismaEventRepository implements EventRepository {
         const now = new Date();
         where.eventDate = { gt: now };
         where.cancelledAt = null;
+        where.host = { suspendedAt: null };
 
         if (filters?.priceMin !== undefined) where.price = { ...where.price, gte: filters.priceMin };
         if (filters?.priceMax !== undefined) where.price = { ...where.price, lte: filters.priceMax };

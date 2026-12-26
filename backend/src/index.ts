@@ -68,6 +68,8 @@ import { WithdrawalController } from './presentation/http/controllers/Withdrawal
 import { ForbiddenRequestError, getAuthenticatedUserContext, getAuthenticatedUserId } from './presentation/http/helpers/auth';
 import { getMinimumWithdrawalAmount, getProcessingFeePayer } from './domain/services/PaymentEconomics';
 import { eventListResponseSchema } from './presentation/http/schemas/EventResponseSchemas';
+import { registerContentFilter } from './presentation/http/security/contentFilter';
+import { AppleSignInService } from './infrastructure/external/AppleSignInService';
 import { registerSecurityHeaders } from './presentation/http/security/securityHeaders';
 import { registerRateLimit } from './presentation/http/security/rateLimit';
 import { AuditTrail } from './application/services/AuditTrail';
@@ -134,6 +136,7 @@ const start = async () => {
         });
 
         registerSecurityHeaders(fastify);
+        registerContentFilter(fastify);
         registerRateLimit(fastify);
 
         const enableApiDocs = process.env.NODE_ENV !== 'production' || process.env.ENABLE_API_DOCS === 'true';
@@ -370,7 +373,7 @@ const start = async () => {
 
         const getUserProfileUseCase = new GetUserProfileUseCase(userRepository, paymentRepository);
         const updateUserProfileUseCase = new UpdateUserProfileUseCase(userRepository, sendNotificationUseCase);
-        const deleteUserAccountUseCase = new DeleteUserAccountUseCase(userRepository, accountDeletionGateway);
+        const deleteUserAccountUseCase = new DeleteUserAccountUseCase(userRepository, accountDeletionGateway, new AppleSignInService());
 
         const loginUseCase = new LoginUseCase();
         const registerUseCase = new RegisterUseCase();
@@ -394,7 +397,7 @@ const start = async () => {
         const notificationController = new NotificationController(notificationRepository);
         const chatController = new ChatController(chatService);
         const locationController = new LocationController(geoapifyLocationService);
-        const moderationController = new ModerationController(moderationRepository);
+        const moderationController = new ModerationController(moderationRepository, deleteEventUseCase);
         const paymentController = new PaymentController(
             createPaymentCheckoutUseCase,
             createPixPaymentUseCase,
@@ -682,13 +685,13 @@ const start = async () => {
         fastify.post('/reports', {
             schema: {
                 summary: 'Report content',
-                description: 'Denuncia um evento, usuário ou avaliação',
+                description: 'Denuncia um evento, usuário, avaliação ou mensagem',
                 tags: ['Moderation'],
                 body: {
                     type: 'object',
                     required: ['targetType', 'targetId', 'reason'],
                     properties: {
-                        targetType: { type: 'string', enum: ['EVENT', 'USER', 'REVIEW'] },
+                        targetType: { type: 'string', enum: ['EVENT', 'USER', 'REVIEW', 'MESSAGE'] },
                         targetId: { type: 'string' },
                         reason: { type: 'string', enum: ['SPAM', 'HARASSMENT', 'INAPPROPRIATE_CONTENT', 'SCAM', 'VIOLENCE', 'OTHER'] },
                         details: { type: 'string' },
@@ -732,6 +735,28 @@ const start = async () => {
                 },
             },
         }, (req, reply) => moderationController.resolveReport(req, reply));
+
+        const moderationReasonBody = {
+            type: 'object',
+            required: ['reason'],
+            properties: { reason: { type: 'string' } },
+        };
+
+        fastify.post('/admin/users/:id/suspend', {
+            schema: { summary: 'Suspend an account (admin)', tags: ['Moderation', 'Admin'], body: moderationReasonBody },
+        }, (req, reply) => moderationController.suspendUser(req, reply));
+
+        fastify.post('/admin/users/:id/reactivate', {
+            schema: { summary: 'Reactivate a suspended account (admin)', tags: ['Moderation', 'Admin'] },
+        }, (req, reply) => moderationController.reactivateUser(req, reply));
+
+        fastify.post('/admin/events/:id/remove', {
+            schema: { summary: 'Cancel an event and refund guests (admin)', tags: ['Moderation', 'Admin'], body: moderationReasonBody },
+        }, (req, reply) => moderationController.removeEvent(req, reply));
+
+        fastify.delete('/admin/reviews/:id', {
+            schema: { summary: 'Remove a review (admin)', tags: ['Moderation', 'Admin'] },
+        }, (req, reply) => moderationController.removeReview(req, reply));
 
 
         fastify.get('/', {
@@ -1227,7 +1252,8 @@ const start = async () => {
                         birth_decade: { type: 'string', nullable: true },
                         pets: { type: 'string', nullable: true },
                         pix_key: { type: 'string', nullable: true },
-                        pix_key_type: { type: 'string', nullable: true }
+                        pix_key_type: { type: 'string', nullable: true },
+                        confirm_adult_and_terms: { type: 'boolean' }
                     }
                 },
                 response: {
@@ -1263,6 +1289,11 @@ const start = async () => {
                 summary: 'Delete current user account',
                 description: 'Deletes the authenticated account and anonymizes the public profile',
                 tags: ['Users'],
+                body: {
+                    type: 'object',
+                    nullable: true,
+                    properties: { appleAuthorizationCode: { type: 'string', maxLength: 2000 } }
+                },
                 response: {
                     204: {
                         description: 'Account deleted successfully'

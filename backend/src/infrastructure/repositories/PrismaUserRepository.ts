@@ -2,7 +2,7 @@ import { UserRepository } from '../../domain/repositories/UserRepository';
 import { User } from '../../domain/entities/User';
 import { guestCanSeeExactLocation, publicLocationLabel } from '../../domain/services/EventLocationPolicy';
 import { prisma } from '../database/prismaClient';
-import { KycStatus, RegistrationStatus, WithdrawalStatus } from '@prisma/client';
+import { KycStatus, Prisma, RegistrationStatus, WithdrawalStatus } from '@prisma/client';
 import { mapUserProfileUpdate } from './mappers/UserProfileUpdateMapper';
 
 export class PrismaUserRepository implements UserRepository {
@@ -145,6 +145,7 @@ export class PrismaUserRepository implements UserRepository {
             prisma.event.count({
                 where: {
                     hostId: userId,
+                    cancelledAt: null,
                     eventDate: { gte: now }
                 }
             }),
@@ -155,6 +156,7 @@ export class PrismaUserRepository implements UserRepository {
                         in: [RegistrationStatus.PENDING, RegistrationStatus.APPROVED]
                     },
                     event: {
+                        cancelledAt: null,
                         eventDate: { gte: now }
                     }
                 }
@@ -176,23 +178,23 @@ export class PrismaUserRepository implements UserRepository {
         const blockers: string[] = [];
 
         if (Math.abs(Number(user.walletBalance || 0)) >= 0.005) {
-            blockers.push('Your available wallet balance must be zero before deleting the account.');
+            blockers.push('Você ainda tem saldo na carteira. Saque o valor antes de excluir a conta. Se ele for menor que o mínimo de saque, escreva para o suporte.');
         }
 
         if (Math.abs(Number(user.pendingWalletBalance || 0)) >= 0.005) {
-            blockers.push('Your pending wallet balance must be zero before deleting the account.');
+            blockers.push('Você tem valores de eventos que ainda serão liberados. Espere a liberação e saque antes de excluir a conta.');
         }
 
         if (futureHostedEvents > 0) {
-            blockers.push('You still have future events as host. Cancel or finish them before deleting the account.');
+            blockers.push('Você tem eventos futuros como anfitrião. Cancele ou conclua esses eventos antes de excluir a conta.');
         }
 
         if (activeBookings > 0) {
-            blockers.push('You still have active registrations in future events. Cancel them before deleting the account.');
+            blockers.push('Você tem inscrições em eventos futuros. Cancele essas inscrições antes de excluir a conta.');
         }
 
         if (pendingWithdrawals > 0) {
-            blockers.push('There is a pending withdrawal linked to this account.');
+            blockers.push('Há um saque em andamento. Espere a conclusão antes de excluir a conta.');
         }
 
         return blockers;
@@ -219,10 +221,25 @@ export class PrismaUserRepository implements UserRepository {
                 where: { userId }
             });
 
+            // Cards go with the billing profile (CPF, phone and address).
+            await tx.billingProfile.deleteMany({ where: { userId } });
+            await tx.eventDraft.deleteMany({ where: { hostId: userId } });
+            await tx.userBlock.deleteMany({ where: { OR: [{ blockerId: userId }, { blockedId: userId }] } });
+            // The other side keeps the conversation, without what this person wrote.
+            await tx.chatMessage.updateMany({
+                where: { senderId: userId },
+                data: { body: 'Mensagem removida', metadata: Prisma.DbNull }
+            });
+            await tx.chatMessage.deleteMany({
+                where: { dedupeKey: { endsWith: ':dietary' }, conversation: { guestId: userId } }
+            });
+            await tx.registrationAnswer.deleteMany({ where: { registration: { userId } } });
+            await tx.eventReview.updateMany({ where: { userId }, data: { comment: null } });
+
             await tx.user.update({
                 where: { id: userId },
                 data: {
-                    fullName: 'Deleted account',
+                    fullName: 'Conta excluída',
                     username: anonymizedUsername,
                     avatarUrl: null,
                     website: null,

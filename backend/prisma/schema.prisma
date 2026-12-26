@@ -55,6 +55,10 @@ model User {
   kycReviewedAt        DateTime?           @map("kyc_reviewed_at") @db.Timestamptz(6)
   kycConsentAt         DateTime?           @map("kyc_consent_at") @db.Timestamptz(6)
   kycRejectionReason   String?             @map("kyc_rejection_reason")
+  suspendedAt          DateTime?           @map("suspended_at") @db.Timestamptz(6)
+  suspensionReason     String?             @map("suspension_reason")
+  adultConfirmedAt     DateTime?           @map("adult_confirmed_at") @db.Timestamptz(6)
+  termsAcceptedAt      DateTime?           @map("terms_accepted_at") @db.Timestamptz(6)
   billingProfile       BillingProfile?
   paymentCards         PaymentCard[]
   hostedConversations  ChatConversation[]  @relation("ChatConversationHost")
@@ -348,6 +352,7 @@ enum ReportTargetType {
   EVENT
   USER
   REVIEW
+  MESSAGE
 
   @@schema("public")
 }
