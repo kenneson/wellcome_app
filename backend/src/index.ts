@@ -68,8 +68,10 @@ import { WithdrawalController } from './presentation/http/controllers/Withdrawal
 import { ForbiddenRequestError, getAuthenticatedUserContext, getAuthenticatedUserId } from './presentation/http/helpers/auth';
 import { getMinimumWithdrawalAmount, getProcessingFeePayer } from './domain/services/PaymentEconomics';
 import { eventListResponseSchema } from './presentation/http/schemas/EventResponseSchemas';
+import { registerSecurityHeaders } from './presentation/http/security/securityHeaders';
 import { registerRateLimit } from './presentation/http/security/rateLimit';
 import { AuditTrail } from './application/services/AuditTrail';
+import { KYC_RETENTION_INTERVAL_MS, KycPhotoRetentionJob } from './application/services/KycPhotoRetentionJob';
 import { HOST_FUNDS_SETTLEMENT_INTERVAL_MS, HostFundsSettlementJob } from './application/services/HostFundsSettlementJob';
 import { OpsAlerter, createWebhookAlertTransport } from './application/services/OpsAlerter';
 import { PrismaAuditLogRepository } from './infrastructure/repositories/PrismaAuditLogRepository';
@@ -93,6 +95,8 @@ const fastify = Fastify({
     // Easypanel's proxy reaches the container over the private Docker network. A direct client
     // comes from a public address, so its X-Forwarded-For is ignored by the rate limiter.
     trustProxy: ['loopback', 'uniquelocal'],
+    // The largest payload is an event draft, far below this.
+    bodyLimit: 256 * 1024,
     routerOptions: { ignoreTrailingSlash: true },
 });
 
@@ -129,6 +133,7 @@ const start = async () => {
             credentials: true
         });
 
+        registerSecurityHeaders(fastify);
         registerRateLimit(fastify);
 
         const enableApiDocs = process.env.NODE_ENV !== 'production' || process.env.ENABLE_API_DOCS === 'true';
@@ -250,6 +255,15 @@ const start = async () => {
         settlementTimer.unref();
         fastify.addHook('onClose', async () => { clearInterval(settlementTimer); await settlementRun; });
         runHostFundsSettlement();
+        const kycPhotoRetentionJob = new KycPhotoRetentionJob(accountDeletionGateway);
+        const runKycPhotoRetention = () => {
+            kycPhotoRetentionJob.run()
+                .catch((error) => fastify.log.error({ err: error }, 'KYC photo retention failed'));
+        };
+        const kycRetentionTimer = setInterval(runKycPhotoRetention, KYC_RETENTION_INTERVAL_MS);
+        kycRetentionTimer.unref();
+        fastify.addHook('onClose', async () => { clearInterval(kycRetentionTimer); });
+        runKycPhotoRetention();
         const geoapifyLocationService = new GeoapifyLocationService();
 
         // Use Cases
@@ -355,7 +369,7 @@ const start = async () => {
         const deleteReviewUseCase = new DeleteReviewUseCase(eventReviewRepository);
 
         const getUserProfileUseCase = new GetUserProfileUseCase(userRepository, paymentRepository);
-        const updateUserProfileUseCase = new UpdateUserProfileUseCase(userRepository);
+        const updateUserProfileUseCase = new UpdateUserProfileUseCase(userRepository, sendNotificationUseCase);
         const deleteUserAccountUseCase = new DeleteUserAccountUseCase(userRepository, accountDeletionGateway);
 
         const loginUseCase = new LoginUseCase();
@@ -402,7 +416,7 @@ const start = async () => {
             withdrawalRepository
         );
         const getPlatformEconomicsUseCase = new GetPlatformEconomicsUseCase(paymentRepository);
-        const adminController = new AdminController(getPlatformEconomicsUseCase, hostFundsSettlementJob);
+        const adminController = new AdminController(getPlatformEconomicsUseCase, hostFundsSettlementJob, sendNotificationUseCase);
 
         // Auth Routes
         fastify.post('/auth/login', {
@@ -958,6 +972,7 @@ const start = async () => {
                     required: ['bookingId'],
                     properties: {
                         bookingId: { type: 'string' },
+                        eventId: { type: 'string' },
                         hostId: { type: 'string' }
                     }
                 },

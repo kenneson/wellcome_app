@@ -1,5 +1,5 @@
 import { FastifyReply, FastifyRequest } from 'fastify';
-import { RequestWithdrawalUseCase } from '../../../application/use-cases/RequestWithdrawalUseCase';
+import { PixKeyHoldError, RequestWithdrawalUseCase } from '../../../application/use-cases/RequestWithdrawalUseCase';
 import { ApproveWithdrawalUseCase } from '../../../application/use-cases/ApproveWithdrawalUseCase';
 import { ReconcileWithdrawalUseCase } from '../../../application/use-cases/ReconcileWithdrawalUseCase';
 import { z } from 'zod';
@@ -33,7 +33,7 @@ export class WithdrawalController {
             if (error instanceof z.ZodError) {
                 return reply.code(400).send({ message: 'Dados invalidos', errors: error.issues });
             }
-            if (error instanceof InvalidPixKeyError) {
+            if (error instanceof InvalidPixKeyError || error instanceof PixKeyHoldError) {
                 return reply.code(400).send({ message: error.message });
             }
             if (

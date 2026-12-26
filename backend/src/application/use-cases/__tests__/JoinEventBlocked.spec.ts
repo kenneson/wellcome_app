@@ -37,3 +37,33 @@ describe('JoinEventUseCase with a block between guest and host', () => {
         await expect(setup([active]).join()).resolves.toBe(active);
     });
 });
+
+describe('JoinEventUseCase after an unpaid charge', () => {
+    const join = async (status: string, paymentStatus: string) => {
+        const old = { id: 'booking-1', eventId: 'event-1', status, paymentStatus };
+        const { registrations, blocks, join: run } = setup([old]);
+        blocks.isBlockedEitherWay.mockResolvedValue(false);
+        const createWithCapacityGuard = jest.fn().mockResolvedValue({ id: 'booking-1', status: 'PENDING' });
+        Object.assign(registrations, { createWithCapacityGuard });
+        return { result: await run(), old, createWithCapacityGuard, registrations };
+    };
+
+    it.each([['EXPIRED', 'PENDING'], ['EXPIRED', 'EXPIRED'], ['CANCELLED', 'PENDING']])(
+        'restarts the same booking when it is %s and the charge is %s',
+        async (status, paymentStatus) => {
+            const { result, createWithCapacityGuard, registrations } = await join(status, paymentStatus);
+            expect(result.status).toBe('PENDING');
+            expect(createWithCapacityGuard.mock.calls[0][2]).toBe('booking-1');
+            expect(registrations.deleteByEventAndUser).not.toHaveBeenCalled();
+        }
+    );
+
+    it.each([['CANCELLED', 'CONFIRMED'], ['CANCELLED', 'REFUNDED'], ['REJECTED', 'PENDING'], ['PENDING', 'PENDING']])(
+        'leaves the booking alone when it is %s and the charge is %s',
+        async (status, paymentStatus) => {
+            const { result, old, createWithCapacityGuard } = await join(status, paymentStatus);
+            expect(result).toBe(old);
+            expect(createWithCapacityGuard).not.toHaveBeenCalled();
+        }
+    );
+});

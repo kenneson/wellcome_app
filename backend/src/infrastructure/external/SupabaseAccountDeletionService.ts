@@ -14,10 +14,18 @@ type StorageEntry = {
 export class SupabaseAccountDeletionService implements AccountDeletionGateway {
     constructor(private readonly client: SupabaseClient | null = supabaseAdmin) { }
 
+    async deleteKycPhotos(userId: string): Promise<void> {
+        await this.deleteFrom(['kyc-documents'], userId);
+    }
+
     async deleteOwnedStorageObjects(userId: string): Promise<void> {
+        await this.deleteFrom(ACCOUNT_STORAGE_BUCKETS, userId);
+    }
+
+    private async deleteFrom(buckets: readonly string[], userId: string): Promise<void> {
         const client = this.requireClient();
         const filesByBucket = await Promise.all(
-            ACCOUNT_STORAGE_BUCKETS.map(async (bucket) => ({
+            buckets.map(async (bucket) => ({
                 bucket,
                 paths: await this.listFilesRecursively(client, bucket, userId),
             }))

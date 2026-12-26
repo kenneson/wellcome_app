@@ -4,6 +4,7 @@ import { EventRepository } from '../../domain/repositories/EventRepository';
 import { EventAccessType } from '../../domain/value-objects/EventAccessType';
 import { ModerationRepository } from '../../domain/repositories/ModerationRepository';
 import { NotificationType } from '../../domain/value-objects/NotificationType';
+import { PaymentStatus } from '../../domain/value-objects/PaymentStatus';
 import { RegistrationStatus } from '../../domain/value-objects/RegistrationStatus';
 import { SendNotificationUseCase } from './SendNotificationUseCase';
 import { isEventOpenForRegistration } from '../../domain/services/EventAvailability';
@@ -63,7 +64,11 @@ export class JoinEventUseCase {
             throw new RegistrationUnavailableError();
         }
 
-        if (existingForEvent) {
+        const canReopen = Boolean(existingForEvent && this.eventRegistrationRepository.createWithCapacityGuard)
+            && [RegistrationStatus.EXPIRED, RegistrationStatus.CANCELLED].includes(existingForEvent!.status)
+            && [PaymentStatus.PENDING, PaymentStatus.EXPIRED].includes(existingForEvent!.paymentStatus as PaymentStatus);
+
+        if (existingForEvent && !canReopen) {
             // Never cascade-delete financial history or an in-flight refund when retrying a join.
             if (existingForEvent.paymentStatus) return existingForEvent;
             if (
@@ -83,7 +88,7 @@ export class JoinEventUseCase {
                 eventId: data.eventId,
                 userId: data.userId,
                 answers: data.answers,
-            });
+            }, undefined, canReopen ? existingForEvent!.id : undefined);
         } else {
             const reservedBookings = event.bookings?.filter((booking) =>
                 registrationHoldsCapacity(event, booking)

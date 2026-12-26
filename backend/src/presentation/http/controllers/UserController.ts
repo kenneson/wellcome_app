@@ -4,6 +4,7 @@ import { GetUserProfileUseCase } from '../../../application/use-cases/GetUserPro
 import { UpdateUserProfileUseCase } from '../../../application/use-cases/UpdateUserProfileUseCase';
 import { getAuthenticatedUserId, getOptionalAuthenticatedUserContext, UnauthorizedRequestError } from '../helpers/auth';
 import { isEventOpenForRegistration } from '../../../domain/services/EventAvailability';
+import { isTrustedImageUrl } from '../../../domain/services/ImageUrlPolicy';
 import { InvalidPixKeyError } from '../../../domain/services/PixKeyValidation';
 
 export class UserController {
@@ -42,6 +43,10 @@ export class UserController {
 
             if (authenticatedUserId !== id) {
                 return reply.code(403).send({ message: 'You can only update your own profile' });
+            }
+
+            if (typeof body.avatar_url === 'string' && body.avatar_url && !isTrustedImageUrl(body.avatar_url)) {
+                return reply.code(400).send({ message: 'Envie sua foto pelo aplicativo.' });
             }
 
             const updateData = {

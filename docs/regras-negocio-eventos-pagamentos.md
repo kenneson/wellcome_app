@@ -19,6 +19,8 @@ Este documento descreve a regra implementada no aplicativo e deve ser usado por 
 - Evento pago: o participante paga primeiro (decisao de 05/09/2026, commit `8afc2ac`). Tem ate 24 horas, ou ate o inicio do evento se ocorrer antes, e a vaga fica reservada durante esse prazo.
 - Com o pagamento confirmado, a vaga continua reservada enquanto o anfitriao analisa. Aprovar libera o ingresso; recusar devolve o valor integral.
 - Evento gratuito: o pedido aguarda a analise do anfitriao e nao ocupa a capacidade ate ser aprovado, exceto quando vem da lista de espera.
+- Quem deixou o Pix vencer ou cancelou antes de pagar pode pedir a vaga de novo, na mesma inscricao. Depois de pago ou recusado, nao.
+- Cada ingresso vale uma entrada. A leitura funciona de 6 horas antes ate 12 horas depois do evento e registra o horario.
 - O ingresso so e liberado quando a inscricao esta aprovada e, em evento pago, o pagamento esta confirmado.
 
 ### Lista de espera e capacidade
@@ -92,12 +94,14 @@ margem Wellcome:    R$   8,00
 - O anfitriao precisa de KYC aprovado e chave Pix valida.
 - O saque minimo e configurado por `MIN_WITHDRAWAL_AMOUNT` (padrao: R$ 50,00) e aparece na carteira antes da solicitacao.
 - So pode existir um saque pendente ou em processamento por anfitriao.
+- Trocar uma chave Pix ja cadastrada pausa novos saques por 24 horas e avisa o anfitriao. Cadastrar a primeira chave nao pausa.
 - A solicitacao reserva saldo de forma atomica. Falha definitiva devolve a reserva uma unica vez.
 - Resposta incerta do Asaas exige conciliacao; nunca deve gerar um segundo envio automatico.
 
 ## KYC e acesso ao aplicativo
 
 - Participantes podem navegar e participar sem KYC.
+- `KYC_PHOTO_RETENTION_DAYS` define em quantos dias apos a decisao as fotos de documento e selfie sao apagadas. Vazio, nunca apaga. Alinhe o prazo com a politica de privacidade.
 - KYC e obrigatorio para publicar evento pago e solicitar saque.
 - A comparacao facial e apenas triagem; a aprovacao final e feita por administrador.
 - Cada tentativa usa arquivos imutaveis em uma pasta unica. O cliente nao pode substituir evidencias depois do envio.

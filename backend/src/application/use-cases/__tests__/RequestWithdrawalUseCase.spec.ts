@@ -69,4 +69,16 @@ describe('RequestWithdrawalUseCase', () => {
             pixKeyType: 'CPF',
         });
     });
+
+    it('holds withdrawals for 24 hours after the Pix key was replaced', async () => {
+        const host = { id: 'user-1', pixKey: 'host@example.com', pixKeyType: 'EMAIL', kycStatus: 'APPROVED' };
+        const hoursAgo = (hours: number) => new Date(Date.now() - hours * 60 * 60 * 1000);
+
+        userRepository.findById.mockResolvedValue({ ...host, pixKeyChangedAt: hoursAgo(23) });
+        await expect(useCase.execute('user-1', 90)).rejects.toThrow('chave Pix foi trocada');
+        expect(withdrawalRepository.createWithBalanceReservation).not.toHaveBeenCalled();
+
+        userRepository.findById.mockResolvedValue({ ...host, pixKeyChangedAt: hoursAgo(25) });
+        await expect(useCase.execute('user-1', 90)).resolves.toEqual({ id: 'withdrawal-1' });
+    });
 });

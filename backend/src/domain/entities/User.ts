@@ -26,6 +26,7 @@ export interface User {
     pendingWalletBalance?: number;
     pixKey?: string | null;
     pixKeyType?: string | null;
+    pixKeyChangedAt?: Date | null;
     kycStatus?: string | null;
     kycDocumentUrl?: string | null;
     kycSelfieUrl?: string | null;

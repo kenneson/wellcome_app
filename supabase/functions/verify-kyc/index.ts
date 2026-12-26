@@ -77,7 +77,7 @@ Deno.serve(async (req) => {
     const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey);
 
     // 2. Get request body
-    const { documentPath, selfiePath } = await req.json();
+    const { documentPath, selfiePath, biometricConsent } = await req.json();
     if (!documentPath || !selfiePath) {
       return new Response(
         JSON.stringify({ error: "documentPath and selfiePath are required" }),
@@ -149,8 +149,7 @@ Deno.serve(async (req) => {
     if (docResult.error || selfieResult.error) {
       return new Response(
         JSON.stringify({
-          error: "Failed to download images",
-          details: docResult.error?.message || selfieResult.error?.message,
+          error: "Não recebemos as fotos. Envie de novo.",
         }),
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
@@ -210,15 +209,23 @@ Deno.serve(async (req) => {
 
     // Check if eyes are open (basic liveness)
     const mainFace = faces[0];
-    const eyesOpen = mainFace.EyesOpen?.Value ?? true;
+    // Only a confident reading counts against the person.
+    const eyesClosed = mainFace.EyesOpen?.Value === false && (mainFace.EyesOpen.Confidence ?? 0) >= 90;
     const faceConfidence = mainFace.Confidence ?? 0;
+    const selfieProblem = faces.length > 1
+      ? { code: "many_faces", reason: "Apareceu mais de uma pessoa na selfie. Tire a foto sozinho(a)." }
+      : faceConfidence < 90
+      ? { code: "low_quality", reason: "A selfie ficou pouco nítida. Tente de novo com mais luz." }
+      : eyesClosed
+      ? { code: "eyes_closed", reason: "Seus olhos aparecem fechados. Tire outra selfie com os olhos abertos." }
+      : null;
 
-    if (faceConfidence < 90) {
+    if (selfieProblem) {
       await supabaseAdmin
         .from("profiles")
         .update({
           kyc_status: "REJECTED",
-          kyc_rejection_reason: "Qualidade da selfie muito baixa. Tente novamente com melhor iluminação.",
+          kyc_rejection_reason: selfieProblem.reason,
           kyc_submitted_at: new Date().toISOString(),
           kyc_reviewed_at: new Date().toISOString(),
           kyc_document_url: documentPath,
@@ -226,11 +233,11 @@ Deno.serve(async (req) => {
         })
         .eq("id", user.id);
 
-      await auditRejection("low_quality");
+      await auditRejection(selfieProblem.code);
       return new Response(
         JSON.stringify({
           status: "REJECTED",
-          reason: "Qualidade da selfie insuficiente",
+          reason: selfieProblem.reason,
           canRetry: true,
         }),
         { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
@@ -275,7 +282,8 @@ Deno.serve(async (req) => {
       kycStatus = "PENDING";
     } else {
       kycStatus = "REJECTED";
-      rejectionReason = `Similaridade insuficiente (${similarityScore.toFixed(1)}%). O rosto no documento não corresponde à selfie.`;
+      // Never say how close it was: the score helps whoever is trying to pass with another face.
+      rejectionReason = "Não conseguimos confirmar que o rosto do documento é o mesmo da selfie. Tente com fotos mais nítidas.";
     }
 
     // 8. Update profile
@@ -289,6 +297,8 @@ Deno.serve(async (req) => {
         kyc_submitted_at: new Date().toISOString(),
         kyc_reviewed_at: kycStatus !== "PENDING" ? new Date().toISOString() : null,
         kyc_rejection_reason: rejectionReason,
+        // Older app versions do not ask yet, so their submissions stay without a date.
+        kyc_consent_at: biometricConsent === true ? new Date().toISOString() : null,
       })
       .eq("id", user.id);
 
@@ -311,18 +321,15 @@ Deno.serve(async (req) => {
     return new Response(
       JSON.stringify({
         status: kycStatus,
-        similarityScore: Math.round(similarityScore),
         reason: rejectionReason,
         canRetry: kycStatus === "REJECTED",
-        eyesOpen,
-        faceConfidence: Math.round(faceConfidence),
       }),
       { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   } catch (error: any) {
     console.error("KYC verification error:", error);
     return new Response(
-      JSON.stringify({ error: error.message || "Internal server error" }),
+      JSON.stringify({ error: "Não foi possível concluir a verificação. Tente de novo em alguns minutos." }),
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   }

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { INVALID_EVENT_PRICE_MESSAGE, isValidEventPrice } from '../../domain/constants/payments';
 import { EventAccessType } from '../../domain/value-objects/EventAccessType';
+import { isTrustedImageUrl } from '../../domain/services/ImageUrlPolicy';
 import { VENUE_PERMISSION_MESSAGE, VENUE_TYPES, VenueType, venueNeedsPermission } from '../../domain/services/VenuePolicy';
 
 export const EVENT_TYPES = [
@@ -29,7 +30,7 @@ export const createEventInputSchema = z.object({
     // Optional: app versions already in the stores do not send it.
     venueType: z.enum(VENUE_TYPES).nullable().optional().default(null),
     venuePermissionConfirmed: z.boolean().optional().default(false),
-    coverImageUrl: z.string().url(),
+    coverImageUrl: z.string().url().refine((url) => isTrustedImageUrl(url), 'Envie a foto pelo aplicativo'),
     imageGallery: z.array(z.string().url()).max(8).optional().default([]),
     eventType: z.enum(EVENT_TYPES),
     cuisineTypes: z.array(z.string().trim().min(2).max(80)).min(1).max(5),
