@@ -2,11 +2,9 @@
   <div class="min-h-dvh md:flex">
     <!-- Computer: side menu -->
     <aside class="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r border-line bg-surface md:flex">
-      <div class="flex items-center gap-3 px-6 py-7">
-        <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-orange">
-          <img src="/logo-mark.svg" alt="" class="h-6 w-6" />
-        </span>
-        <span class="text-xl font-extrabold tracking-tight">Wellcome</span>
+      <div class="mb-5 flex items-center gap-3 bg-orange px-6 py-6">
+        <img src="/logo-mark.svg" alt="" class="h-9 w-9" />
+        <span class="text-2xl font-extrabold tracking-tight text-white">Wellcome</span>
       </div>
 
       <nav class="flex-1 space-y-1 px-3" aria-label="Menu do painel">
@@ -35,7 +33,10 @@
       <!-- Phone: the app's orange header with the paper sheet over it -->
       <header class="bg-orange px-5 pb-12 pt-[calc(1.25rem+env(safe-area-inset-top))] md:hidden">
         <div class="flex items-center justify-between gap-3">
-          <h1 class="text-[1.75rem] font-extrabold leading-tight tracking-tight text-white">{{ route.meta.title }}</h1>
+          <div class="flex min-w-0 items-center gap-3">
+            <img src="/logo-mark.svg" alt="Wellcome" class="h-9 w-9 shrink-0" />
+            <h1 class="text-2xl font-extrabold leading-tight tracking-tight text-white">{{ route.meta.title }}</h1>
+          </div>
           <button type="button" class="inline-flex min-h-11 items-center gap-2 rounded-full bg-surface px-4 font-bold text-orange-deep" @click="handleLogout">
             <AppIcon name="logout" class="h-5 w-5" />
             Sair

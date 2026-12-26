@@ -2,7 +2,7 @@
   <div class="flex min-h-dvh flex-col bg-orange sm:items-center sm:justify-center sm:px-6">
     <div class="flex items-center gap-3 px-6 pb-8 pt-[calc(2.5rem+env(safe-area-inset-top))]">
       <img src="/logo-mark.svg" alt="" class="h-11 w-11" />
-      <span class="text-3xl font-extrabold tracking-tight text-ink">Wellcome</span>
+      <span class="text-3xl font-extrabold tracking-tight text-white">Wellcome</span>
     </div>
     <div class="flex-1 rounded-t-sheet bg-paper px-6 pb-[calc(2rem+env(safe-area-inset-bottom))] pt-8 sm:w-full sm:max-w-md sm:flex-none sm:rounded-sheet sm:p-8">
       <div class="mb-8">
