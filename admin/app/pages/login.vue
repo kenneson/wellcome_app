@@ -1,20 +1,23 @@
 <template>
-  <div class="min-h-screen bg-slate-950 flex items-center justify-center px-6">
-    <div class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl p-8">
+  <div class="flex min-h-dvh flex-col bg-orange sm:items-center sm:justify-center sm:px-6">
+    <div class="flex items-center gap-3 px-6 pb-8 pt-[calc(2.5rem+env(safe-area-inset-top))]">
+      <img src="/logo-mark.svg" alt="" class="h-11 w-11" />
+      <span class="text-3xl font-extrabold tracking-tight text-white">Wellcome</span>
+    </div>
+    <div class="flex-1 rounded-t-sheet bg-paper px-6 pb-[calc(2rem+env(safe-area-inset-bottom))] pt-8 sm:w-full sm:max-w-md sm:flex-none sm:rounded-sheet sm:p-8">
       <div class="mb-8">
-        <p class="text-xs uppercase tracking-[0.25em] text-emerald-400/80 mb-3">Wellcome Admin</p>
-        <h1 class="text-3xl font-bold text-white">Entrar no painel</h1>
-        <p class="text-slate-400 mt-2">Use sua conta autorizada para acessar saques e verificacoes KYC.</p>
+        <h1 class="text-3xl font-extrabold tracking-tight">Entrar no painel</h1>
+        <p class="mt-2 text-ink-soft">Só contas de administrador têm acesso.</p>
       </div>
 
       <form v-if="step === 'code'" class="space-y-4" @submit.prevent="handleCode">
-        <div v-if="enrollment" class="space-y-3 text-sm text-slate-300">
+        <div v-if="enrollment" class="space-y-3 text-ink-soft">
           <p>Primeiro acesso com verificação em duas etapas. Leia o código abaixo com um aplicativo autenticador, como Google Authenticator ou 1Password.</p>
-          <img :src="enrollment.qrCode" alt="Código QR para o aplicativo autenticador" class="bg-white rounded-xl p-3 mx-auto w-48 h-48" />
-          <p class="break-all">Se não conseguir ler, digite esta chave: <code class="text-emerald-400">{{ enrollment.secret }}</code></p>
+          <img :src="enrollment.qrCode" alt="Código QR para o aplicativo autenticador" class="rounded-2xl border border-line bg-white p-3 mx-auto w-48 h-48" />
+          <p class="break-all">Se não conseguir ler, digite esta chave: <code class="font-semibold text-ink">{{ enrollment.secret }}</code></p>
         </div>
         <div>
-          <label for="code" class="block text-sm text-slate-300 mb-2">Código de 6 dígitos</label>
+          <label for="code" class="block mb-2 font-semibold">Código de 6 dígitos</label>
           <input
             id="code"
             v-model="code"
@@ -22,19 +25,19 @@
             autocomplete="one-time-code"
             maxlength="6"
             pattern="[0-9]{6}"
-            class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-3 text-white tracking-[0.4em] outline-none focus:border-emerald-500"
+            class="field text-xl font-semibold tracking-[0.4em]"
             required
           />
         </div>
 
-        <p v-if="error" class="text-sm text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-3">
+        <p v-if="error" class="rounded-2xl border border-danger-line bg-danger-soft px-4 py-3 font-medium text-danger" role="alert">
           {{ error }}
         </p>
 
         <button
           type="submit"
           :disabled="loading"
-          class="w-full bg-emerald-500 hover:bg-emerald-600 disabled:opacity-50 text-white font-medium py-3 rounded-xl transition-colors"
+          class="btn btn-primary w-full"
         >
           {{ loading ? 'Conferindo...' : 'Confirmar' }}
         </button>
@@ -44,7 +47,7 @@
         <button
           type="button"
           :disabled="loading"
-          class="w-full flex items-center justify-center gap-3 bg-white hover:bg-slate-100 disabled:opacity-50 text-slate-900 font-medium py-3 rounded-xl transition-colors"
+          class="btn btn-secondary w-full"
           @click="handleGoogle"
         >
           <svg viewBox="0 0 48 48" class="w-5 h-5" aria-hidden="true">
@@ -56,44 +59,46 @@
           Entrar com Google
         </button>
 
-        <div class="flex items-center gap-3 text-xs text-slate-500">
-          <span class="h-px flex-1 bg-slate-800" />
+        <div class="flex items-center gap-3 text-sm text-muted">
+          <span class="h-px flex-1 bg-line" />
           ou com e-mail e senha
-          <span class="h-px flex-1 bg-slate-800" />
+          <span class="h-px flex-1 bg-line" />
         </div>
 
         <div>
-          <label class="block text-sm text-slate-300 mb-2">E-mail</label>
+          <label for="email" class="block mb-2 font-semibold">E-mail</label>
           <input
+            id="email"
             v-model="email"
             type="email"
             autocomplete="email"
-            class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-3 text-white outline-none focus:border-emerald-500"
+            class="field"
             placeholder="admin@wellcome.app"
             required
           />
         </div>
 
         <div>
-          <label class="block text-sm text-slate-300 mb-2">Senha</label>
+          <label for="password" class="block mb-2 font-semibold">Senha</label>
           <input
+            id="password"
             v-model="password"
             type="password"
             autocomplete="current-password"
-            class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-3 text-white outline-none focus:border-emerald-500"
+            class="field"
             placeholder="Sua senha"
             required
           />
         </div>
 
-        <p v-if="error" class="text-sm text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-3">
+        <p v-if="error" class="rounded-2xl border border-danger-line bg-danger-soft px-4 py-3 font-medium text-danger" role="alert">
           {{ error }}
         </p>
 
         <button
           type="submit"
           :disabled="loading"
-          class="w-full bg-emerald-500 hover:bg-emerald-600 disabled:opacity-50 text-white font-medium py-3 rounded-xl transition-colors"
+          class="btn btn-primary w-full"
         >
           <span v-if="loading">Entrando...</span>
           <span v-else>Entrar</span>
@@ -113,7 +118,7 @@ definePageMeta({
 });
 
 useHead({
-  title: 'Login | Wellcome Admin',
+  title: 'Entrar | Painel Wellcome',
 });
 
 const email = ref('');
@@ -240,7 +245,7 @@ async function handleLogin() {
 
     await startSecondFactor();
   } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Nao foi possivel entrar.';
+    error.value = err instanceof Error ? err.message : 'Não foi possível entrar.';
   } finally {
     loading.value = false;
   }
