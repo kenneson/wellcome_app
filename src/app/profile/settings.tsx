@@ -1,3 +1,4 @@
+import { showDialog } from '@/shared/lib/dialog';
 import { userService } from '@/services/api/UserService';
 import { API_URL } from '@/shared/config/api';
 import { supabase } from '@/shared/lib/supabase';
@@ -8,7 +9,6 @@ import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import {
     ActivityIndicator,
-    Alert,
     Linking,
     ScrollView,
     StyleSheet,
@@ -51,7 +51,7 @@ export default function SettingsScreen() {
     };
 
     const handleSignOut = () => {
-        Alert.alert('Sair da conta', 'Deseja encerrar sua sessão neste aparelho?', [
+        showDialog('Sair da conta?', 'Para voltar, você vai precisar entrar de novo neste aparelho.', [
             { text: 'Cancelar', style: 'cancel' },
             {
                 text: 'Sair',
@@ -68,7 +68,7 @@ export default function SettingsScreen() {
                     }
                 },
             },
-        ]);
+        ], 'log-out-outline');
     };
 
     const handleTestNotification = async () => {

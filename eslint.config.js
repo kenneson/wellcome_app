@@ -8,6 +8,14 @@ module.exports = defineConfig([
     ignores: ['dist/*'],
   },
   {
+    files: ['src/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        paths: [{ name: 'react-native', importNames: ['Alert'], message: "Use showDialog from '@/shared/lib/dialog', which follows the app's design." }],
+      }],
+    },
+  },
+  {
     files: ['src/**/*.tsx'],
     rules: {
       'no-restricted-syntax': ['error', {

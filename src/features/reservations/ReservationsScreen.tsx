@@ -1,3 +1,4 @@
+import { showDialog } from '@/shared/lib/dialog';
 import { AppIcon } from '@/components/ui/icon';
 import { BrandHeader, BrandSheet } from '@/components/ui/wellcome';
 import { useMyProfile } from '@/hooks/useMyProfile';
@@ -11,7 +12,6 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import React, { useCallback, useMemo, useState } from 'react';
 import {
     ActivityIndicator,
-    Alert,
     FlatList,
     RefreshControl,
     StyleSheet,
@@ -87,11 +87,11 @@ export default function ReservationsScreen() {
         const lateCancellation = booking.status === 'APPROVED'
             && (eventTime(booking) ?? 0) - now < 7 * 24 * 60 * 60 * 1000;
 
-        Alert.alert(
-            'Cancelar reserva',
+        showDialog(
+            'Cancelar reserva?',
             lateCancellation
                 ? 'Faltam menos de 7 dias para o evento. Se você já pagou, será devolvido 50% do valor; os outros 50% ficam como multa de cancelamento.'
-                : 'Tem certeza que deseja cancelar? Se você já pagou, o valor será devolvido integralmente.',
+                : 'Se você já pagou, o valor será devolvido integralmente.',
             [
                 { text: 'Manter reserva', style: 'cancel' },
                 {
@@ -111,6 +111,7 @@ export default function ReservationsScreen() {
                     },
                 },
             ],
+            'calendar-outline',
         );
     };
 

@@ -1,8 +1,9 @@
+import { showDialog } from '@/shared/lib/dialog';
 import { moderationService, ReportReason, ReportTargetType } from '@/services/api/ModerationService';
 import { AppIcon as Ionicons } from '@/components/ui/icon';
 import { BorderRadius, Palette, Spacing } from '@/shared/constants/theme';
 import React, { useState } from 'react';
-import { ActivityIndicator, Alert, Modal, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { queryClient } from '@/shared/lib/react-query';
 import { friendlyErrorMessage } from '@/shared/lib/errorMessages';
 import { InlineNotice } from '@/components/ui/InlineNotice';
@@ -53,7 +54,7 @@ export function ReportSheet({ visible, onClose, targetType, targetId, blockUserI
 
     function confirmBlock() {
         if (!blockUserId || submitting) return;
-        Alert.alert('Bloquear esta pessoa?', 'Vocês não poderão trocar mensagens nem ver os eventos um do outro.', [
+        showDialog('Bloquear esta pessoa?', 'Vocês não poderão trocar mensagens nem ver os eventos um do outro.', [
             { text: 'Cancelar', style: 'cancel' },
             {
                 text: 'Bloquear',
@@ -74,7 +75,7 @@ export function ReportSheet({ visible, onClose, targetType, targetId, blockUserI
                     }
                 },
             },
-        ]);
+        ], 'ban-outline');
     }
 
     return (

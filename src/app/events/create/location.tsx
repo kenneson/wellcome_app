@@ -1,3 +1,4 @@
+import { showDialog } from '@/shared/lib/dialog';
 import { AppIcon } from '@/components/ui/icon';
 import { LocationAutocomplete } from '@/components/ui/LocationAutocomplete';
 import { LocationMap } from '@/components/ui/LocationMap';
@@ -13,7 +14,7 @@ import { BorderRadius, Palette, Spacing } from '@/shared/constants/theme';
 import { friendlyErrorMessage } from '@/shared/lib/errorMessages';
 import * as Location from 'expo-location';
 import React, { useRef, useState } from 'react';
-import { Alert, Linking, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Linking, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
 const RULES = ['Não é permitido fumar', 'Barulho moderado', 'Não indicado para crianças', 'Não aceita animais'];
 
@@ -50,10 +51,10 @@ export default function EventCreateLocation() {
         try {
             const permission = await Location.requestForegroundPermissionsAsync();
             if (permission.status !== 'granted') {
-                Alert.alert('Localização desativada', 'Autorize o acesso à localização nos ajustes do aparelho.', [
+                showDialog('Localização desativada', 'Autorize o acesso à localização nos ajustes do aparelho.', [
                     { text: 'Agora não', style: 'cancel' },
                     { text: 'Abrir ajustes', onPress: () => void Linking.openSettings() },
-                ]);
+                ], 'location-outline');
                 return;
             }
             const current = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });

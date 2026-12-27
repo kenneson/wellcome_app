@@ -1,3 +1,4 @@
+import { showDialog } from '@/shared/lib/dialog';
 import { EnhancedEventCard } from '@/components/ui/EnhancedEventCard';
 import { FilterCriteria, FilterModal } from '@/components/ui/events/FilterModal';
 import { AppIcon as Ionicons } from '@/components/ui/icon';
@@ -21,7 +22,6 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Linking,
   RefreshControl,
   ScrollView,
@@ -174,10 +174,10 @@ export default function HomeScreen() {
       if (!await getLocation(filters)) notify.error('Não encontramos sua localização', 'Escolha sua cidade na lista.');
       return;
     }
-    Alert.alert('Localização desativada', 'Autorize o acesso nos ajustes do aparelho ou escolha sua cidade na lista.', [
+    showDialog('Localização desativada', 'Autorize o acesso nos ajustes do aparelho ou escolha sua cidade na lista.', [
       { text: 'Agora não', style: 'cancel' },
       { text: 'Abrir ajustes', onPress: () => void Linking.openSettings() },
-    ]);
+    ], 'location-outline');
   }
 
   const handleSelectCity = async (city: Municipality) => {

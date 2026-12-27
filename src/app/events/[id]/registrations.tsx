@@ -1,3 +1,4 @@
+import { showDialog } from '@/shared/lib/dialog';
 import { registrationFlow } from '@/shared/lib/registrationFlow';
 import { RegistrationStatus } from '@/entities/event/types';
 import { eventService } from '@/services/api/EventService';
@@ -11,7 +12,7 @@ import { BorderRadius, Palette, Spacing } from '@/shared/constants/theme';
 import { Image } from 'expo-image';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Platform, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { friendlyErrorMessage } from '@/shared/lib/errorMessages';
 import { LoadErrorState } from '@/components/ui/LoadErrorState';
@@ -314,7 +315,7 @@ export default function EventRegistrationsScreen() {
                         <TouchableOpacity
                             style={[styles.actionButton, styles.dangerButton, processingId === item.id && styles.disabledButton]}
                             disabled={processingId === item.id}
-                            onPress={() => Alert.alert('Recusar inscrição?', isPaymentConfirmed(item) ? 'A vaga será liberada e o valor pago será devolvido integralmente ao participante.' : 'A inscrição será recusada.', [{ text: 'Voltar', style: 'cancel' }, { text: 'Recusar', style: 'destructive', onPress: () => void handleReject(item.id) }])}
+                            onPress={() => showDialog('Recusar inscrição?', isPaymentConfirmed(item) ? 'A vaga será liberada e o valor pago será devolvido integralmente ao participante.' : 'A inscrição será recusada.', [{ text: 'Voltar', style: 'cancel' }, { text: 'Recusar', style: 'destructive', onPress: () => void handleReject(item.id) }], 'person-remove-outline')}
                             accessibilityRole="button"
                             accessibilityState={{ disabled: processingId === item.id }}
                         >

@@ -1,3 +1,4 @@
+import { showDialog } from '@/shared/lib/dialog';
 import { eventService } from '@/services/api/EventService';
 import { EventDraftRecord, eventDraftService } from '@/services/api/EventDraftService';
 import { DEFAULT_PLACEHOLDER_IMAGE } from '@/shared/lib/styles';
@@ -10,7 +11,7 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, FlatList, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { BrandSheet, BrandStackHeader, HeaderIconButton } from '@/components/ui/wellcome';
 import { BorderRadius, Palette, Spacing } from '@/shared/constants/theme';
 import { friendlyErrorMessage } from '@/shared/lib/errorMessages';
@@ -93,29 +94,29 @@ export default function MyEventsScreen() {
     }, [fetchMyEvents]));
 
     async function handleDelete(id: string) {
-        Alert.alert(
-            'Confirmar exclusão',
-            'Tem certeza que deseja cancelar este evento? Quem pagou recebe a devolução integral, e a taxa do meio de pagamento de cada Pix/boleto reembolsado é debitada do seu saldo.',
+        showDialog(
+            'Cancelar evento?',
+            'Quem pagou recebe a devolução integral, e a taxa do meio de pagamento de cada Pix/boleto reembolsado é debitada do seu saldo.',
             [
-                { text: 'Cancelar', style: 'cancel' },
+                { text: 'Voltar', style: 'cancel' },
                 {
-                    text: 'Excluir',
+                    text: 'Cancelar evento',
                     style: 'destructive',
                     onPress: async () => {
                         try {
                             await eventService.deleteEvent(id);
                             setEvents(prev => prev.filter(e => e.id !== id));
                         } catch (e: any) {
-                            notify.error('Erro ao excluir', friendlyErrorMessage(e));
+                            notify.error('Não foi possível cancelar', friendlyErrorMessage(e));
                         }
                     }
                 }
-            ]
+            ], 'calendar-outline'
         );
     }
 
     function handleDeleteDraft(item: EventDraftRecord) {
-        Alert.alert('Excluir rascunho?', 'Esta ação não pode ser desfeita.', [
+        showDialog('Excluir rascunho?', 'Esta ação não pode ser desfeita.', [
             { text: 'Cancelar', style: 'cancel' },
             {
                 text: 'Excluir',
@@ -132,7 +133,7 @@ export default function MyEventsScreen() {
                     }
                 },
             },
-        ]);
+        ], 'trash-outline');
     }
 
     const filteredEvents = useMemo(() => {

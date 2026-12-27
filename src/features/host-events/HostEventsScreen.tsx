@@ -1,3 +1,4 @@
+import { showDialog } from '@/shared/lib/dialog';
 import { AppIcon } from '@/components/ui/icon';
 import { EventDraftRecord, eventDraftService } from '@/services/api/EventDraftService';
 import { eventService } from '@/services/api/EventService';
@@ -14,7 +15,6 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import React, { useCallback, useMemo, useState } from 'react';
 import {
     ActivityIndicator,
-    Alert,
     FlatList,
     RefreshControl,
     StyleSheet,
@@ -253,7 +253,7 @@ export default function HostEventsScreen() {
     }, []);
 
     const handleDeleteEvent = useCallback((event: HostEvent) => {
-        Alert.alert(
+        showDialog(
             'Cancelar evento?',
             `O evento “${event.title}” será cancelado. Quem pagou recebe a devolução integral, e a taxa do meio de pagamento de cada Pix/boleto reembolsado é debitada do seu saldo.`,
             [
@@ -274,11 +274,12 @@ export default function HostEventsScreen() {
                     },
                 },
             ],
+            'calendar-outline',
         );
     }, []);
 
     const handleDeleteDraft = useCallback((draft: EventDraftRecord) => {
-        Alert.alert('Excluir rascunho?', 'As informações salvas neste rascunho serão removidas.', [
+        showDialog('Excluir rascunho?', 'As informações salvas neste rascunho serão removidas.', [
             { text: 'Voltar', style: 'cancel' },
             {
                 text: 'Excluir',
@@ -295,7 +296,7 @@ export default function HostEventsScreen() {
                     }
                 },
             },
-        ]);
+        ], 'trash-outline');
     }, []);
 
     const renderEvent = useCallback((event: HostEvent) => (

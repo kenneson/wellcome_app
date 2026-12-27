@@ -1,9 +1,10 @@
+import { showDialog } from '@/shared/lib/dialog';
 import { useEventCreation } from '@/shared/context/EventCreationContext';
 import { goHome } from '@/shared/lib/navigation';
 import { notify } from '@/shared/lib/notify';
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, LayoutChangeEvent } from 'react-native';
+import { LayoutChangeEvent } from 'react-native';
 import { EventCreationFieldErrors, isPristineEvent, validateEventStep } from './eventCreationValidation';
 
 export const WIZARD_ROUTES = [
@@ -38,7 +39,7 @@ export function useLeaveWizard() {
         }
 
         const onlyLocal = saveStatus === 'offline' || saveStatus === 'error';
-        Alert.alert(
+        showDialog(
             'Sair da criação?',
             onlyLocal
                 ? 'Não conseguimos salvar na sua conta agora. O que você preencheu fica guardado neste aparelho.'
@@ -55,12 +56,13 @@ export function useLeaveWizard() {
                 {
                     text: 'Excluir rascunho',
                     style: 'destructive',
-                    onPress: () => Alert.alert('Excluir rascunho?', 'Tudo o que você preencheu será apagado.', [
+                    onPress: () => showDialog('Excluir rascunho?', 'Tudo o que você preencheu será apagado.', [
                         { text: 'Voltar', style: 'cancel' },
                         { text: 'Excluir', style: 'destructive', onPress: discard },
-                    ]),
+                    ], 'trash-outline'),
                 },
             ],
+            'pencil-outline',
         );
     };
 }

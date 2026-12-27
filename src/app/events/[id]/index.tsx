@@ -1,3 +1,4 @@
+import { showDialog } from '@/shared/lib/dialog';
 import { ReportSheet } from '@/components/ui/ReportSheet';
 import { Event } from '@/entities/event/types';
 import { ReviewForm } from '@/features/reviews/ReviewForm';
@@ -19,7 +20,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useState } from 'react';
-import { ActivityIndicator, Alert, Linking, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Linking, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { KeyboardAwareScrollView } from '@/components/ui/KeyboardAwareScrollView';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { findVenue } from '@/entities/event/model/venue';
@@ -234,9 +235,9 @@ export default function EventDetailsScreen() {
     const handleDeleteReview = (reviewId: string) => {
         if (!currentUserId) return;
 
-        Alert.alert(
-            'Excluir avaliação',
-            'Tem certeza que deseja excluir sua avaliação?',
+        showDialog(
+            'Excluir avaliação?',
+            'Sua nota e seu comentário saem da página do evento.',
             [
                 { text: 'Cancelar', style: 'cancel' },
                 { 
@@ -254,7 +255,7 @@ export default function EventDetailsScreen() {
                         }
                     }
                 }
-            ]
+            ], 'trash-outline'
         );
     };
 
