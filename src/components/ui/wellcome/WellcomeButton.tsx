@@ -1,6 +1,6 @@
 import { AppIcon } from '@/components/ui/icon';
 import { BorderRadius, Palette, Spacing } from '@/shared/constants/theme';
-import React from 'react';
+import React, { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text } from 'react-native';
 import type { GestureResponderEvent } from 'react-native';
 
@@ -37,15 +37,18 @@ export function WellcomeButton({
 }: WellcomeButtonProps) {
   const visual = VARIANTS[variant];
   const blocked = disabled || loading;
+  const [pressed, setPressed] = useState(false);
 
   return (
     <Pressable
       onPress={onPress}
+      onPressIn={() => setPressed(true)}
+      onPressOut={() => setPressed(false)}
       disabled={blocked}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled: blocked, busy: loading }}
-      style={({ pressed }) => [
+      style={[
         styles.button,
         fullWidth && styles.fullWidth,
         {

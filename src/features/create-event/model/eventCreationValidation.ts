@@ -8,6 +8,14 @@ export const DEFAULT_GUESTS = '8';
 
 export type EventCreationFieldErrors = Record<string, string>;
 
+/** Counts down to the minimum length, then up to the maximum. */
+export function describeDescriptionLength(description: string): string {
+    const missing = MIN_DESCRIPTION - description.trim().length;
+    if (missing === MIN_DESCRIPTION) return `mínimo de ${MIN_DESCRIPTION} caracteres`;
+    if (missing > 0) return missing === 1 ? 'falta 1 caractere' : `faltam ${missing} caracteres`;
+    return `${description.length}/1500`;
+}
+
 export function validateVenue(data: EventCreationState): EventCreationFieldErrors {
     const venue = findVenue(data.location.venueType);
     if (!venue) return { venueType: 'Escolha o tipo de lugar' };
@@ -22,7 +30,7 @@ export function validateEventStep(data: EventCreationState, step: number): Event
 
     if (step === 0 || step === 4) {
         if (data.details.title.trim().length < 5) errors.title = 'Use um título com pelo menos 5 caracteres';
-        if (data.details.description.trim().length < MIN_DESCRIPTION) errors.description = `Conte um pouco mais: escreva pelo menos ${MIN_DESCRIPTION} caracteres`;
+        if (data.details.description.trim().length < MIN_DESCRIPTION) errors.description = `Escreva um pouco mais: ${describeDescriptionLength(data.details.description)}`;
         if (!data.details.coverImage) errors.coverImageUrl = 'Adicione uma foto de capa';
         if (!data.eventType) errors.eventType = 'Selecione o tipo do evento';
         if (data.cuisineTypes.length === 0) errors.cuisineTypes = 'Selecione ao menos uma culinária';
@@ -123,6 +131,9 @@ const FIELD_NAMES: Record<string, string> = {
 
 /** Short list of what still needs attention, for the message next to the main button. */
 export function describePending(errors: EventCreationFieldErrors): string {
+    const messages = Object.values(errors);
+    // With a single problem there is room to say exactly how to fix it.
+    if (messages.length === 1) return messages[0];
     const names = Object.keys(errors).map((key) => {
         const dishField = /^dishes\.\d+\.(name|category)$/.exec(key)?.[1];
         if (dishField) return dishField === 'name' ? 'nome do prato' : 'categoria do prato';

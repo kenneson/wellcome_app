@@ -14,10 +14,11 @@ import { formatEventPriceInput, INVALID_EVENT_PRICE_MESSAGE, isValidEventPrice, 
 import { AppIcon as Ionicons } from '@/components/ui/icon';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { KeyboardAwareScrollView } from '@/components/ui/KeyboardAwareScrollView';
-import { BrandSheet, BrandStackHeader, WellcomeBottomBar, WellcomeButton, WellcomeDatePickerSheet } from '@/components/ui/wellcome';
+import { BrandSheet, BrandStackHeader, WellcomeButton, WellcomeDatePickerSheet } from '@/components/ui/wellcome';
 import { BorderRadius, Palette, Spacing } from '@/shared/constants/theme';
 import { friendlyErrorMessage } from '@/shared/lib/errorMessages';
 import { InlineNotice } from '@/components/ui/InlineNotice';
@@ -45,6 +46,7 @@ function EditEventForm() {
     const [loading, setLoading] = useState(true);
     const [loadFailed, setLoadFailed] = useState(false);
     const [saving, setSaving] = useState(false);
+    const insets = useSafeAreaInsets();
     const [formError, setFormError] = useState<string | null>(null);
     const [activePicker, setActivePicker] = useState<PickerKind | null>(null);
     const [pickerValue, setPickerValue] = useState(new Date());
@@ -171,7 +173,7 @@ function EditEventForm() {
                 extraHeight={120}
                 enableResetScrollToCoords={false}
                 keyboardShouldPersistTaps="handled"
-                contentContainerStyle={styles.content}
+                contentContainerStyle={{ ...styles.content, paddingBottom: insets.bottom + Spacing.xxxl }}
                 style={styles.flex}
             >
                 {/* Basic Info */}
@@ -285,13 +287,11 @@ function EditEventForm() {
                 <View style={styles.section}>
                     <SelectionSection title="Clima do evento" items={VIBES} selectedItems={data.vibe || []} onSelect={toggleVibe} isMultiSelect variant="pill" />
                 </View>
-            </KeyboardAwareScrollView>
-            </BrandSheet>
 
-            <WellcomeBottomBar>
                 <InlineNotice message={formError} />
                 <WellcomeButton label={saving ? 'Salvando...' : 'Salvar alterações'} loading={saving} onPress={() => void handleSave()} />
-            </WellcomeBottomBar>
+            </KeyboardAwareScrollView>
+            </BrandSheet>
 
             {Platform.OS === 'ios' && activePicker ? (
                 <WellcomeDatePickerSheet

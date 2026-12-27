@@ -20,6 +20,7 @@ export const KeyboardAwareScrollView = forwardRef<
     keyboardDismissMode,
     showsVerticalScrollIndicator = false,
     style,
+    contentContainerStyle,
     ...props
   },
   ref
@@ -29,6 +30,8 @@ export const KeyboardAwareScrollView = forwardRef<
       ref={ref}
       {...props}
       style={[styles.container, style]}
+      // On Android the library reads paddingBottom from a plain object: given a list, it drops the padding.
+      contentContainerStyle={StyleSheet.flatten(contentContainerStyle)}
       enableOnAndroid={enableOnAndroid}
       enableAutomaticScroll={enableAutomaticScroll}
       enableResetScrollToCoords={enableResetScrollToCoords}

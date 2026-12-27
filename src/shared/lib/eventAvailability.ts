@@ -13,6 +13,12 @@ export function getEventStart(event: EventSchedule): Date | null {
     return Number.isFinite(date.getTime()) ? date : null;
 }
 
+/** From the start on, the host can no longer approve or refuse registrations. */
+export function hasEventStarted(event: EventSchedule, now = new Date()): boolean {
+    const start = getEventStart(event);
+    return start !== null && start <= now;
+}
+
 export function getRegistrationCutoff(event: EventSchedule): Date | null {
     const eventStart = getEventStart(event);
     if (!eventStart) return null;

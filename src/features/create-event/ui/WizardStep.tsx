@@ -1,13 +1,14 @@
 import { AppIcon } from '@/components/ui/icon';
 import { KeyboardAwareScrollView } from '@/components/ui/KeyboardAwareScrollView';
 import { WizardProgress } from '@/components/ui/WizardProgress';
-import { BrandSheet, BrandStackHeader, HeaderIconButton, WellcomeBottomBar, WellcomeButton } from '@/components/ui/wellcome';
+import { BrandSheet, BrandStackHeader, HeaderIconButton, WellcomeButton } from '@/components/ui/wellcome';
 import { EventCreationSaveStatus } from '@/entities/event/model/types';
 import { describePending } from '@/features/create-event/model/eventCreationValidation';
 import { WizardStepController } from '@/features/create-event/model/useWizardStep';
 import { Palette, Spacing } from '@/shared/constants/theme';
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 interface WizardStepProps {
     wizard: WizardStepController;
@@ -21,6 +22,7 @@ interface WizardStepProps {
 /** Frame shared by the steps of the event creation: header, progress, content and main button. */
 export function WizardStep({ wizard, title, subtitle, children, footer }: WizardStepProps) {
     const { width } = useWindowDimensions();
+    const insets = useSafeAreaInsets();
     const paddingHorizontal = width < 375 ? 16 : width >= 414 ? 24 : 20;
     const { creation, step, errors, editingFromReview, scrollRef } = wizard;
     const pending = describePending(errors);
@@ -39,7 +41,7 @@ export function WizardStep({ wizard, title, subtitle, children, footer }: Wizard
             <BrandSheet>
                 <KeyboardAwareScrollView
                     ref={scrollRef as React.Ref<any>}
-                    contentContainerStyle={[styles.content, { paddingHorizontal }]}
+                    contentContainerStyle={{ ...styles.content, paddingHorizontal, paddingBottom: insets.bottom + Spacing.xxxl }}
                     style={styles.flex}
                 >
                     <WizardProgress
@@ -48,23 +50,23 @@ export function WizardStep({ wizard, title, subtitle, children, footer }: Wizard
                     />
                     {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
                     {children}
+                    {/* Last item of the content, so scrolling to the end always reaches it, even with the keyboard open. */}
+                    <View style={styles.footer}>
+                        {pending ? (
+                            <View style={styles.pending} accessible accessibilityRole="alert" accessibilityLiveRegion="polite">
+                                <AppIcon name="alert-circle" size={16} color={Palette.danger} />
+                                <Text style={styles.pendingText}>{pending}</Text>
+                            </View>
+                        ) : null}
+                        {footer ?? (
+                            <WellcomeButton
+                                label={editingFromReview ? 'Salvar e voltar à revisão' : 'Continuar'}
+                                onPress={wizard.goNext}
+                            />
+                        )}
+                    </View>
                 </KeyboardAwareScrollView>
             </BrandSheet>
-
-            <WellcomeBottomBar>
-                {pending ? (
-                    <View style={styles.pending} accessible accessibilityRole="alert" accessibilityLiveRegion="polite">
-                        <AppIcon name="alert-circle" size={16} color={Palette.danger} />
-                        <Text style={styles.pendingText}>{pending}</Text>
-                    </View>
-                ) : null}
-                {footer ?? (
-                    <WellcomeButton
-                        label={editingFromReview ? 'Salvar e voltar à revisão' : 'Continuar'}
-                        onPress={wizard.goNext}
-                    />
-                )}
-            </WellcomeBottomBar>
         </View>
     );
 }
@@ -99,7 +101,8 @@ function SaveStatus({ status, onRetry }: { status: EventCreationSaveStatus; onRe
 const styles = StyleSheet.create({
     screen: { flex: 1, backgroundColor: Palette.paper },
     flex: { flex: 1 },
-    content: { paddingTop: Spacing.xl, paddingBottom: Spacing.xxxl },
+    content: { paddingTop: Spacing.xl },
+    footer: { marginTop: Spacing.sm },
     subtitle: { marginTop: Spacing.lg, marginBottom: Spacing.xl, fontSize: 15, lineHeight: 22, color: Palette.inkSoft },
     pending: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, marginBottom: Spacing.sm },
     pendingText: { flex: 1, fontSize: 13, lineHeight: 18, fontWeight: '700', color: Palette.danger },
