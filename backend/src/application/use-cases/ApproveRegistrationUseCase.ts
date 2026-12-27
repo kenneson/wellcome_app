@@ -92,8 +92,8 @@ export class ApproveRegistrationUseCase {
 
         if (updatedRegistration.user) {
             const eventTitle = event.title || 'Evento';
-            const title = 'Inscricao aprovada!';
-            const body = `Sua presenca em "${eventTitle}" foi confirmada.`;
+            const title = 'Inscrição aprovada!';
+            const body = `Sua presença em "${eventTitle}" foi confirmada.`;
 
             await this.sendNotificationUseCase.execute(
                 updatedRegistration.user.id,
