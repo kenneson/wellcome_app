@@ -4,7 +4,7 @@ import { SelectionSection } from '@/components/ui/SelectionSection';
 import { SelectionPill } from '@/components/ui/SelectionPill';
 import { WellcomeField } from '@/components/ui/wellcome';
 import { EVENT_TYPES, VIBES } from '@/entities/event/model/options';
-import { MIN_DESCRIPTION } from '@/features/create-event/model/eventCreationValidation';
+import { describeDescriptionLength } from '@/features/create-event/model/eventCreationValidation';
 import { useWizardStep } from '@/features/create-event/model/useWizardStep';
 import { StepSection } from '@/features/create-event/ui/StepSection';
 import { WizardStep } from '@/features/create-event/ui/WizardStep';
@@ -19,7 +19,6 @@ export default function EventCreateEssentials() {
     const { creation, errors, track } = wizard;
     const { pickImage } = useEventDetailsViewModel();
     const { title, description, coverImage } = creation.data.details;
-    const typed = description.trim().length;
 
     return (
         <WizardStep wizard={wizard} title="Sobre o evento" subtitle="É a primeira coisa que os convidados veem. Você pode mudar tudo depois.">
@@ -69,7 +68,7 @@ export default function EventCreateEssentials() {
                 <WellcomeField
                     label="Descrição"
                     error={errors.description}
-                    hint={typed < MIN_DESCRIPTION ? `mínimo de ${MIN_DESCRIPTION} caracteres` : `${description.length}/1500`}
+                    hint={describeDescriptionLength(description)}
                 >
                     <TextInput
                         style={[styles.input, styles.textArea]}

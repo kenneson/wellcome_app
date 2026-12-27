@@ -3,6 +3,7 @@ import React from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+/** Main action of a screen. Place it after the scroll view: it takes its own space, so it never covers the content. */
 export function WellcomeBottomBar({ children }: { children: React.ReactNode }) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -17,10 +18,6 @@ export function WellcomeBottomBar({ children }: { children: React.ReactNode }) {
 
 const styles = StyleSheet.create({
   bar: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
     paddingTop: Spacing.md,
     backgroundColor: Palette.surface,
     borderTopWidth: 1,
