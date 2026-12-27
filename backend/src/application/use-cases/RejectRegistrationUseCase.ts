@@ -60,8 +60,8 @@ export class RejectRegistrationUseCase {
             await this.sendNotificationUseCase.execute(
                 updatedRegistration.user.id,
                 updatedRegistration.user.expoPushToken || null,
-                'Inscricao recusada',
-                `Sua inscricao para "${eventTitle}" nao foi aceita.${reason ? ` Motivo: ${reason}` : ''}${refundMessage}`,
+                'Inscrição recusada',
+                `Sua inscrição para "${eventTitle}" não foi aceita.${reason ? ` Motivo: ${reason}` : ''}${refundMessage}`,
                 NotificationType.REGISTRATION_REJECTED,
                 { eventId: updatedRegistration.eventId }
             );
