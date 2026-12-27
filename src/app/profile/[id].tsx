@@ -10,6 +10,7 @@ import { BrandSheet, BrandStackHeader, HeaderIconButton } from '@/components/ui/
 import { BorderRadius, Elevation, Palette, Spacing } from '@/shared/constants/theme';
 import { Image } from 'expo-image';
 import { useLocalSearchParams } from 'expo-router';
+import { describeLookingFor } from '@/features/profile/profileOptions';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { friendlyErrorMessage } from '@/shared/lib/errorMessages';
@@ -165,7 +166,7 @@ export default function PublicProfileScreen() {
                     {profile.lookingFor ? (
                         <View style={styles.section}>
                             <Text style={styles.sectionTitle}>O que busca no Wellcome</Text>
-                            <Text style={styles.bioText}>{profile.lookingFor}</Text>
+                            <Text style={styles.bioText}>{describeLookingFor(profile.lookingFor)}</Text>
                         </View>
                     ) : null}
 

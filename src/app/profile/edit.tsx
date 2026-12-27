@@ -1,21 +1,26 @@
 import { KeyboardAwareScrollView } from '@/components/ui/KeyboardAwareScrollView';
 import { AppIcon } from '@/components/ui/icon';
 import { BrandHeader, BrandSheet, BrandStackHeader, WellcomeButton, WellcomeField } from '@/components/ui/wellcome';
+import { CityPicker } from '@/components/ui/CityPicker';
+import { ChipListField } from '@/features/profile/ChipListField';
+import { DIETARY_OPTIONS, LANGUAGE_OPTIONS, LOOKING_FOR_OPTIONS, formatProfilePhone, normalizeList } from '@/features/profile/profileOptions';
 import { useUserProfile } from '@/context/UserProfileContext';
 import { userService } from '@/services/api/UserService';
 import { supabase } from '@/shared/lib/supabase';
 import { BorderRadius, Palette, Spacing } from '@/shared/constants/theme';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
-import { useLocalSearchParams } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import React, { useEffect, useRef, useState } from 'react';
 import {
     ActivityIndicator,
+    Alert,
+    BackHandler,
+    Platform,
     StyleSheet,
     Text,
     TextInput,
     TouchableOpacity,
-    useWindowDimensions,
     View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -24,40 +29,77 @@ import { firstError, profileSchema, validateForm, type FieldErrors } from '@/sha
 import { goHome, resetToLogin } from '@/shared/lib/navigation';
 import { LoadErrorState } from '@/components/ui/LoadErrorState';
 import { notify } from '@/shared/lib/notify';
+import { onlyDigits } from '@/shared/lib/paymentValidation';
+import { rememberFeedCity } from '@/shared/lib/feedCity';
 
-const lookingForOptions = [
-    { label: 'Participar', value: 'comer', icon: 'restaurant-outline' },
-    { label: 'Criar eventos', value: 'cozinhar', icon: 'calendar-outline' },
-    { label: 'Os dois', value: 'ambos', icon: 'people-outline' },
+type ProfileForm = {
+    fullName: string;
+    occupation: string;
+    lookingFor: string;
+    bio: string;
+    city: string;
+    neighborhood: string;
+    phoneNumber: string;
+    languages: string[];
+    dietaryRestrictions: string[];
+    avatarUrl: string | null;
+};
+type ProfileField = 'fullName' | 'occupation' | 'lookingFor' | 'city' | 'neighborhood' | 'phoneNumber';
+type Section = 'about' | 'location' | 'lookingFor' | 'details';
+
+const EMPTY_FORM: ProfileForm = {
+    fullName: '', occupation: '', lookingFor: '', bio: '', city: '', neighborhood: '', phoneNumber: '',
+    languages: [], dietaryRestrictions: [], avatarUrl: null,
+};
+
+/** In screen order, so the scroll goes to the first problem. */
+const FIELD_SECTIONS: [ProfileField, Section][] = [
+    ['fullName', 'about'],
+    ['occupation', 'about'],
+    ['lookingFor', 'lookingFor'],
+    ['city', 'location'],
+    ['neighborhood', 'location'],
+    ['phoneNumber', 'details'],
 ];
 
-type ProfileField = 'fullName' | 'occupation' | 'lookingFor' | 'city' | 'neighborhood' | 'phoneNumber';
-
 export default function EditProfileScreen() {
-    const { width } = useWindowDimensions();
+    const router = useRouter();
     const { mandatory } = useLocalSearchParams<{ mandatory?: string }>();
     const { refetchProfile } = useUserProfile();
-    const horizontalPadding = width < 375 ? 16 : width >= 414 ? 24 : 20;
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
+    const [uploading, setUploading] = useState(false);
     const [userId, setUserId] = useState<string | null>(null);
-    const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
-    const [occupation, setOccupation] = useState('');
-    const [lookingFor, setLookingFor] = useState('');
-    const [bio, setBio] = useState('');
-    const [dietaryRestriction, setDietaryRestriction] = useState('');
-    const [fullName, setFullName] = useState('');
-    const [city, setCity] = useState('');
-    const [neighborhood, setNeighborhood] = useState('');
-    const [languages, setLanguages] = useState('');
-    const [phoneNumber, setPhoneNumber] = useState('');
+    const [form, setForm] = useState<ProfileForm>(EMPTY_FORM);
+    const [saved, setSaved] = useState<ProfileForm>(EMPTY_FORM);
     const [errors, setErrors] = useState<FieldErrors<Record<ProfileField, unknown>>>({});
     const [loadFailed, setLoadFailed] = useState(false);
+    const [choosingCity, setChoosingCity] = useState(false);
+    const scrollRef = useRef<React.ElementRef<typeof KeyboardAwareScrollView>>(null);
+    const sectionTops = useRef<Partial<Record<Section, number>>>({});
+    const dirty = JSON.stringify(form) !== JSON.stringify(saved);
 
-    const change = (field: ProfileField, setValue: (value: string) => void) => (value: string) => {
-        setValue(value);
-        setErrors((current) => (current[field] ? { ...current, [field]: undefined } : current));
+    const change = <K extends keyof ProfileForm>(field: K) => (value: ProfileForm[K]) => {
+        setForm((current) => ({ ...current, [field]: value }));
+        setErrors((current) => (field in current ? { ...current, [field]: undefined } : current));
     };
+
+    const close = () => (router.canGoBack() ? router.back() : goHome('/(tabs)/profile'));
+
+    /** Returns true when it asked first, which also tells Android not to go back yet. */
+    const confirmDiscard = () => {
+        if (!dirty || Platform.OS === 'web') return false;
+        Alert.alert('Sair sem salvar?', 'As mudanças no seu perfil serão perdidas.', [
+            { text: 'Continuar editando', style: 'cancel' },
+            { text: 'Sair sem salvar', style: 'destructive', onPress: close },
+        ]);
+        return true;
+    };
+
+    useEffect(() => {
+        const subscription = BackHandler.addEventListener('hardwareBackPress', confirmDiscard);
+        return () => subscription.remove();
+    });
 
     async function getProfile() {
         setLoading(true);
@@ -71,16 +113,20 @@ export default function EditProfileScreen() {
 
             setUserId(session.user.id);
             const profile = await userService.getProfile(session.user.id);
-            setFullName(profile.fullName || session.user.user_metadata.full_name || '');
-            setOccupation(profile.occupation || '');
-            setLookingFor(profile.lookingFor || '');
-            setBio(profile.bio || '');
-            setAvatarUrl(profile.avatarUrl || null);
-            setCity(profile.city || '');
-            setNeighborhood(profile.neighborhood || '');
-            setLanguages(Array.isArray(profile.languages) ? profile.languages.join(', ') : '');
-            setPhoneNumber(profile.phoneNumber || '');
-            setDietaryRestriction(Array.isArray(profile.dietaryRestrictions) ? profile.dietaryRestrictions.join(', ') : '');
+            const loaded: ProfileForm = {
+                fullName: profile.fullName || session.user.user_metadata.full_name || '',
+                occupation: profile.occupation || '',
+                lookingFor: profile.lookingFor || '',
+                bio: profile.bio || '',
+                city: profile.city || '',
+                neighborhood: profile.neighborhood || '',
+                phoneNumber: formatProfilePhone(profile.phoneNumber || ''),
+                languages: normalizeList(profile.languages, LANGUAGE_OPTIONS),
+                dietaryRestrictions: normalizeList(profile.dietaryRestrictions, DIETARY_OPTIONS),
+                avatarUrl: profile.avatarUrl || null,
+            };
+            setForm(loaded);
+            setSaved(loaded);
         } catch (error: any) {
             console.error('[EditProfile] Falha ao carregar perfil', error?.code || error?.message);
             setLoadFailed(true);
@@ -92,7 +138,6 @@ export default function EditProfileScreen() {
     useEffect(() => {
         // eslint-disable-next-line react-hooks/set-state-in-effect -- initial load on mount
         void getProfile();
-        // eslint-disable-next-line react-hooks/exhaustive-deps -- load once on mount
     }, []);
 
     const pickImage = async () => {
@@ -108,7 +153,7 @@ export default function EditProfileScreen() {
     const uploadAvatar = async (asset: ImagePicker.ImagePickerAsset) => {
         if (!userId) return;
         try {
-            setSaving(true);
+            setUploading(true);
             const arrayBuffer = await fetch(asset.uri).then((response) => response.arrayBuffer());
             const fileExt = asset.uri.split('.').pop() || 'jpg';
             const filePath = `${userId}/avatar-${Date.now()}.${fileExt}`;
@@ -118,19 +163,21 @@ export default function EditProfileScreen() {
             });
             if (uploadError) throw uploadError;
             const { data: { publicUrl } } = supabase.storage.from('avatars').getPublicUrl(filePath);
-            setAvatarUrl(publicUrl);
+            change('avatarUrl')(publicUrl);
         } catch (error: any) {
             notify.error('Não foi possível enviar a foto', friendlyErrorMessage(error, 'Tente novamente.'));
         } finally {
-            setSaving(false);
+            setUploading(false);
         }
     };
 
     const saveProfile = async () => {
-        if (!userId || saving) return;
-        const validation = validateForm(profileSchema, { fullName, occupation, lookingFor, city, neighborhood, phoneNumber });
+        if (!userId || saving || uploading) return;
+        const validation = validateForm(profileSchema, form);
         if (!validation.success) {
             setErrors(validation.errors);
+            const section = FIELD_SECTIONS.find(([field]) => validation.errors[field])?.[1];
+            if (section) scrollRef.current?.scrollToPosition(0, sectionTops.current[section] ?? 0, true);
             notify.error('Revise os campos destacados', firstError(validation.errors));
             return;
         }
@@ -139,16 +186,16 @@ export default function EditProfileScreen() {
             setErrors({});
             setSaving(true);
             await userService.updateProfile(userId, {
-                full_name: fullName.trim(),
-                occupation: occupation.trim(),
-                looking_for: lookingFor,
-                bio: bio.trim(),
-                city: city.trim(),
-                neighborhood: neighborhood.trim(),
-                languages: splitList(languages),
-                phone_number: phoneNumber.trim(),
-                dietary_restrictions: splitList(dietaryRestriction),
-                avatar_url: avatarUrl,
+                full_name: form.fullName.trim(),
+                occupation: form.occupation.trim(),
+                looking_for: form.lookingFor,
+                bio: form.bio.trim(),
+                city: form.city.trim(),
+                neighborhood: form.neighborhood.trim(),
+                languages: form.languages,
+                phone_number: onlyDigits(form.phoneNumber),
+                dietary_restrictions: form.dietaryRestrictions,
+                avatar_url: form.avatarUrl,
             });
 
             await refetchProfile();
@@ -165,7 +212,7 @@ export default function EditProfileScreen() {
     const header = mandatory === 'true' ? (
         <BrandHeader eyebrow="CONTA" title="Editar perfil" />
     ) : (
-        <BrandStackHeader eyebrow="CONTA" title="Editar perfil" backIcon="close" />
+        <BrandStackHeader eyebrow="CONTA" title="Editar perfil" backIcon="close" onBack={() => { if (!confirmDiscard()) close(); }} />
     );
 
     if (loading) {
@@ -198,56 +245,52 @@ export default function EditProfileScreen() {
             {header}
             <BrandSheet>
                 <SafeAreaView style={styles.flex} edges={['bottom']}>
-                    <KeyboardAwareScrollView
-                        style={styles.flex}
-                        contentContainerStyle={{ paddingHorizontal: horizontalPadding, paddingTop: Spacing.xl, paddingBottom: 36 }}
-                        extraHeight={80}
-                        extraScrollHeight={24}
-                        keyboardShouldPersistTaps="handled"
-                    >
-                        <View style={[styles.card, styles.introCard]}>
-                            <TouchableOpacity
-                                onPress={() => void pickImage()}
-                                activeOpacity={0.8}
-                                accessibilityRole="button"
-                                accessibilityLabel="Alterar foto de perfil"
-                                style={styles.avatarButton}
-                            >
-                                {avatarUrl ? (
-                                    <Image source={{ uri: avatarUrl }} style={styles.avatar} contentFit="cover" />
-                                ) : (
-                                    <View style={[styles.avatar, styles.avatarPlaceholder]}>
-                                        <AppIcon name="person-outline" size={42} color={Palette.orangeDeep} />
-                                    </View>
-                                )}
-                                <View style={styles.cameraBadge}>
-                                    {saving ? <ActivityIndicator size="small" color="#FFFFFF" /> : <AppIcon name="camera-outline" size={20} color="#FFFFFF" />}
+                    <KeyboardAwareScrollView ref={scrollRef} style={styles.flex} contentContainerStyle={styles.content}>
+                        <TouchableOpacity
+                            onPress={() => void pickImage()}
+                            disabled={uploading}
+                            activeOpacity={0.8}
+                            accessibilityRole="button"
+                            accessibilityLabel="Alterar foto de perfil"
+                            accessibilityState={{ busy: uploading }}
+                            style={styles.photoButton}
+                        >
+                            {form.avatarUrl ? (
+                                <Image source={{ uri: form.avatarUrl }} style={styles.avatar} contentFit="cover" />
+                            ) : (
+                                <View style={[styles.avatar, styles.avatarPlaceholder]}>
+                                    <AppIcon name="person-outline" size={36} color={Palette.orangeDeep} />
                                 </View>
-                            </TouchableOpacity>
-                            <Text style={styles.introTitle}>Sua apresentação</Text>
-                            <Text style={styles.introBody}>
-                                Uma foto nítida e informações completas ajudam a criar confiança na comunidade.
-                            </Text>
-                        </View>
+                            )}
+                            <View style={styles.flex}>
+                                <Text style={styles.photoTitle}>{form.avatarUrl ? 'Trocar foto' : 'Adicionar foto'}</Text>
+                                <Text style={styles.photoHint}>Ver seu rosto ajuda as pessoas a confiar em você.</Text>
+                            </View>
+                            {uploading
+                                ? <ActivityIndicator size="small" color={Palette.orangeDeep} />
+                                : <AppIcon name="camera-outline" size={24} color={Palette.orangeDeep} />}
+                        </TouchableOpacity>
 
-                        <ProfileSection icon="person-outline" title="Informações principais">
-                            <ProfileInput label="Nome completo" hint="Obrigatório" placeholder="Como você quer ser chamado" value={fullName} error={errors.fullName} onChangeText={change('fullName', setFullName)} autoCapitalize="words" autoComplete="name" textContentType="name" />
-                            <ProfileInput label="Ocupação" hint="Obrigatório" placeholder="Ex.: Contador(a), Professor(a)" value={occupation} error={errors.occupation} onChangeText={change('occupation', setOccupation)} autoCapitalize="sentences" />
+                        <ProfileSection title="Sobre você" onTop={(y) => { sectionTops.current.about = y; }}>
+                            <ProfileInput label="Nome completo" placeholder="Como você quer ser chamado" value={form.fullName} error={errors.fullName} onChangeText={change('fullName')} autoCapitalize="words" autoComplete="name" textContentType="name" />
+                            <ProfileInput label="Ocupação" placeholder="Ex.: contador, professora" value={form.occupation} error={errors.occupation} onChangeText={change('occupation')} autoCapitalize="sentences" />
+                            <ProfileInput label="Biografia" hint={form.bio ? `${form.bio.length}/500` : 'Opcional'} placeholder="Conte do que você gosta e o que faz um encontro ser especial." value={form.bio} onChangeText={change('bio')} multiline maxLength={500} />
+                        </ProfileSection>
 
-                            <Text style={styles.groupLabel}>O que você procura no Wellcome?</Text>
-                            <View style={styles.chipRow}>
-                                {lookingForOptions.map((option) => {
-                                    const selected = lookingFor === option.value;
+                        <ProfileSection title="O que você procura" onTop={(y) => { sectionTops.current.lookingFor = y; }}>
+                            <View style={styles.options} accessibilityRole="radiogroup">
+                                {LOOKING_FOR_OPTIONS.map((option) => {
+                                    const selected = form.lookingFor === option.value;
                                     return (
                                         <TouchableOpacity
                                             key={option.value}
-                                            onPress={() => change('lookingFor', setLookingFor)(option.value)}
+                                            onPress={() => change('lookingFor')(option.value)}
                                             accessibilityRole="radio"
                                             accessibilityState={{ checked: selected }}
-                                            style={[styles.chip, selected && styles.chipSelected]}
+                                            style={[styles.option, selected && styles.optionSelected, !!errors.lookingFor && styles.optionError]}
                                         >
-                                            <AppIcon name={option.icon} size={18} color={selected ? Palette.orangeDeep : Palette.inkSoft} />
-                                            <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{option.label}</Text>
+                                            <AppIcon name={option.icon} size={22} color={selected ? Palette.orangeDeep : Palette.inkSoft} />
+                                            <Text style={[styles.optionText, selected && styles.optionTextSelected]}>{option.label}</Text>
                                         </TouchableOpacity>
                                     );
                                 })}
@@ -255,41 +298,48 @@ export default function EditProfileScreen() {
                             {errors.lookingFor ? <Text style={styles.errorText} accessibilityRole="alert">{errors.lookingFor}</Text> : null}
                         </ProfileSection>
 
-                        <ProfileSection icon="location-outline" title="Localização">
-                            <View style={styles.row}>
-                                <View style={styles.flex}>
-                                    <ProfileInput label="Cidade" hint="Obrigatório" placeholder="Sua cidade" value={city} error={errors.city} onChangeText={change('city', setCity)} autoCapitalize="words" />
-                                </View>
-                                <View style={styles.flex}>
-                                    <ProfileInput label="Bairro" hint="Obrigatório" placeholder="Seu bairro" value={neighborhood} error={errors.neighborhood} onChangeText={change('neighborhood', setNeighborhood)} autoCapitalize="words" />
-                                </View>
-                            </View>
+                        <ProfileSection title="Onde você mora" onTop={(y) => { sectionTops.current.location = y; }}>
+                            <WellcomeField label="Cidade" error={errors.city}>
+                                <TouchableOpacity
+                                    style={styles.cityButton}
+                                    onPress={() => setChoosingCity(true)}
+                                    accessibilityRole="button"
+                                    accessibilityLabel={form.city ? `Cidade: ${form.city}. Toque para alterar` : 'Escolher cidade'}
+                                >
+                                    <Text style={[styles.cityText, !form.city && styles.cityPlaceholder]} numberOfLines={1}>{form.city || 'Escolha sua cidade'}</Text>
+                                    <AppIcon name="chevron-forward" size={18} color={Palette.muted} />
+                                </TouchableOpacity>
+                            </WellcomeField>
+                            <ProfileInput label="Bairro" placeholder="Ex.: Pinheiros" value={form.neighborhood} error={errors.neighborhood} onChangeText={change('neighborhood')} autoCapitalize="words" />
                         </ProfileSection>
 
-                        <ProfileSection icon="message" title="Sobre você">
-                            <ProfileInput label="Idiomas" hint="Separe por vírgulas" placeholder="Português, inglês, espanhol..." value={languages} onChangeText={setLanguages} autoCapitalize="sentences" />
-                            <ProfileInput label="WhatsApp / telefone" placeholder="(11) 99999-9999" value={phoneNumber} error={errors.phoneNumber} onChangeText={change('phoneNumber', setPhoneNumber)} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" />
-                            <ProfileInput label="Restrições alimentares" hint="Separe por vírgulas" placeholder="Ex.: lactose, amendoim" value={dietaryRestriction} onChangeText={setDietaryRestriction} autoCapitalize="sentences" />
-                            <ProfileInput label="Biografia" hint={`${bio.length}/500`} placeholder="Conte sobre seus interesses, experiências e o que torna um encontro especial para você." value={bio} onChangeText={setBio} multiline maxLength={500} />
+                        <ProfileSection title="Mais detalhes" onTop={(y) => { sectionTops.current.details = y; }}>
+                            <ProfileInput label="WhatsApp ou telefone" hint="Opcional" placeholder="(11) 99999-9999" value={form.phoneNumber} error={errors.phoneNumber} onChangeText={(value) => change('phoneNumber')(formatProfilePhone(value))} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" />
+                            <ChipListField label="Idiomas" options={LANGUAGE_OPTIONS} values={form.languages} onChange={change('languages')} placeholder="Ex.: japonês" />
+                            <ChipListField label="Restrições alimentares" options={DIETARY_OPTIONS} values={form.dietaryRestrictions} onChange={change('dietaryRestrictions')} placeholder="Ex.: camarão" />
                         </ProfileSection>
 
-                        <WellcomeButton label="Salvar alterações" icon="checkmark" loading={saving} disabled={saving} onPress={() => void saveProfile()} />
+                        <WellcomeButton label={saving ? 'Salvando...' : 'Salvar alterações'} loading={saving} disabled={saving || uploading} onPress={() => void saveProfile()} />
                     </KeyboardAwareScrollView>
                 </SafeAreaView>
             </BrandSheet>
+            <CityPicker
+                visible={choosingCity}
+                onClose={() => setChoosingCity(false)}
+                onSelect={(city) => {
+                    change('city')(city.name);
+                    void rememberFeedCity(city.id);
+                }}
+                selectedName={form.city}
+            />
         </View>
     );
 }
 
-function ProfileSection({ icon, title, children }: { icon: string; title: string; children: React.ReactNode }) {
+function ProfileSection({ title, onTop, children }: { title: string; onTop: (y: number) => void; children: React.ReactNode }) {
     return (
-        <View style={styles.card}>
-            <View style={styles.sectionHeader}>
-                <View style={styles.sectionIcon}>
-                    <AppIcon name={icon} size={20} color={Palette.orangeDeep} />
-                </View>
-                <Text style={styles.sectionTitle}>{title}</Text>
-            </View>
+        <View style={styles.card} onLayout={(event) => onTop(event.nativeEvent.layout.y)}>
+            <Text style={styles.sectionTitle} accessibilityRole="header">{title}</Text>
             {children}
         </View>
     );
@@ -312,62 +362,46 @@ function ProfileInput({ label, hint, error, multiline, style, ...props }: Profil
     );
 }
 
-function splitList(value: string) {
-    return value.split(',').map((item) => item.trim()).filter(Boolean);
-}
-
 const styles = StyleSheet.create({
-    errorText: { marginTop: Spacing.sm, fontSize: 13, color: Palette.danger },
     screen: { flex: 1, backgroundColor: Palette.paper },
     flex: { flex: 1 },
     loading: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: Spacing.md },
     loadingText: { fontSize: 14, color: Palette.inkSoft },
+    content: { padding: Spacing.xl, paddingBottom: Spacing.xxxl, gap: Spacing.lg },
+    photoButton: { flexDirection: 'row', alignItems: 'center', gap: Spacing.lg },
+    avatar: { width: 84, height: 84, borderRadius: 42 },
+    avatarPlaceholder: { alignItems: 'center', justifyContent: 'center', backgroundColor: Palette.orangeSoft },
+    photoTitle: { fontSize: 16, fontWeight: '800', color: Palette.orangeDeep },
+    photoHint: { marginTop: 2, fontSize: 13, lineHeight: 18, color: Palette.inkSoft },
     card: {
-        marginBottom: Spacing.lg,
-        padding: 14,
+        padding: Spacing.lg,
+        paddingBottom: 0,
         borderRadius: 22,
         borderWidth: 1,
         borderColor: Palette.lineSoft,
         backgroundColor: Palette.surface,
     },
-    introCard: { alignItems: 'center', paddingVertical: Spacing.xxl, paddingHorizontal: Spacing.xl },
-    avatarButton: { position: 'relative' },
-    avatar: { width: 104, height: 104, borderRadius: 52 },
-    avatarPlaceholder: { alignItems: 'center', justifyContent: 'center', backgroundColor: Palette.orangeSoft },
-    cameraBadge: {
-        position: 'absolute',
-        right: -4,
-        bottom: -4,
-        width: 44,
-        height: 44,
-        borderRadius: BorderRadius.full,
-        borderWidth: 3,
-        borderColor: Palette.surface,
-        backgroundColor: Palette.orangeDeep,
+    sectionTitle: { marginBottom: Spacing.lg, fontSize: 18, fontWeight: '800', color: Palette.ink },
+    options: { flexDirection: 'row', gap: Spacing.sm, marginBottom: Spacing.lg },
+    option: {
+        flex: 1,
+        minHeight: 76,
         alignItems: 'center',
         justifyContent: 'center',
-    },
-    introTitle: { marginTop: Spacing.lg, fontSize: 18, fontWeight: '800', color: Palette.ink },
-    introBody: { marginTop: 4, fontSize: 14, lineHeight: 21, color: Palette.inkSoft, textAlign: 'center' },
-    sectionHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: Spacing.lg },
-    sectionIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: Palette.orangeSoft, alignItems: 'center', justifyContent: 'center' },
-    sectionTitle: { marginLeft: Spacing.md, fontSize: 18, fontWeight: '800', color: Palette.ink },
-    groupLabel: { marginBottom: Spacing.sm, fontSize: 11, fontWeight: '800', letterSpacing: 0.8, textTransform: 'uppercase', color: Palette.inkSoft },
-    chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
-    chip: {
-        minHeight: 44,
-        flexDirection: 'row',
-        alignItems: 'center',
-        paddingHorizontal: Spacing.lg,
-        borderRadius: BorderRadius.full,
+        gap: 6,
+        borderRadius: BorderRadius.lg,
         borderWidth: 1,
         borderColor: Palette.line,
         backgroundColor: Palette.surface,
     },
-    chipSelected: { borderColor: Palette.orange, backgroundColor: Palette.orangeSoft },
-    chipText: { marginLeft: Spacing.sm, fontSize: 14, fontWeight: '700', color: Palette.inkSoft },
-    chipTextSelected: { color: Palette.orangeDeep, fontWeight: '800' },
-    row: { flexDirection: 'row', gap: Spacing.md },
+    optionSelected: { borderColor: Palette.orangeDeep, backgroundColor: Palette.orangeSoft },
+    optionError: { borderColor: Palette.danger },
+    optionText: { fontSize: 13, fontWeight: '700', color: Palette.inkSoft },
+    optionTextSelected: { fontWeight: '800', color: Palette.orangeDeep },
+    errorText: { marginTop: -Spacing.sm, marginBottom: Spacing.lg, fontSize: 12, color: Palette.danger },
+    cityButton: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, paddingHorizontal: Spacing.lg },
+    cityText: { flex: 1, fontSize: 16, color: Palette.ink },
+    cityPlaceholder: { color: Palette.placeholder },
     input: { minHeight: 48, paddingHorizontal: Spacing.lg, paddingVertical: Spacing.md, fontSize: 16, color: Palette.ink },
-    inputMultiline: { minHeight: 112 },
+    inputMultiline: { minHeight: 96 },
 });
