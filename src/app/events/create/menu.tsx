@@ -1,139 +1,77 @@
 import { Checkbox } from '@/components/ui/Checkbox';
-import { CreateEventHeader } from '@/components/ui/CreateEventHeader';
-import { BrandSheet, WellcomeBottomBar, WellcomeButton } from '@/components/ui/wellcome';
 import { DishInputCard } from '@/components/ui/DishInputCard';
-import { KeyboardAwareScrollView } from '@/components/ui/KeyboardAwareScrollView';
-import { WizardProgress } from '@/components/ui/WizardProgress';
-import { validateEventStep } from '@/features/create-event/model/eventCreationValidation';
-import { useEventCreation } from '@/shared/context/EventCreationContext';
+import { AppIcon } from '@/components/ui/icon';
+import { useWizardStep } from '@/features/create-event/model/useWizardStep';
+import { StepSection } from '@/features/create-event/ui/StepSection';
+import { WizardStep } from '@/features/create-event/ui/WizardStep';
 import { BorderRadius, Palette, Spacing } from '@/shared/constants/theme';
-import { AppIcon as Ionicons } from '@/components/ui/icon';
 import * as Crypto from 'expo-crypto';
-import { useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import React, { useState } from 'react';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+
+const MAX_DISHES = 20;
 
 export default function EventCreateMenu() {
-    const router = useRouter();
-    const { width } = useWindowDimensions();
-    const horizontalPadding = width < 375 ? 16 : width >= 414 ? 24 : 20;
-    const creation = useEventCreation();
-    const { setCurrentStep } = creation;
-    const [errors, setErrors] = useState<Record<string, string>>({});
-    const firstInvalidDish = creation.data.dishes.findIndex((_, index) => !!errors[`dishes.${index}.name`]);
+    const wizard = useWizardStep(1);
+    const { creation, errors, track } = wizard;
+    const { dishes } = creation.data;
+    // Until the host touches the list, a single dish starts open and a longer menu starts closed.
+    const [openDish, setOpenDish] = useState<string | null | undefined>(undefined);
+    const opened = openDish === undefined ? (dishes.length === 1 ? dishes[0].id : null) : openDish;
 
-    useEffect(() => setCurrentStep(1), [setCurrentStep]);
-
-    const handleNext = async () => {
-        const nextErrors = validateEventStep(creation.data, 1);
-        setErrors(nextErrors);
-        if (Object.keys(nextErrors).length > 0) return;
-        await creation.flushDraft();
-        router.push('/events/create/location');
+    const addDish = () => {
+        const id = Crypto.randomUUID();
+        creation.addDish({ id, name: '', description: '', category: '' });
+        setOpenDish(id);
     };
 
     return (
-        <View style={styles.screen}>
-            <CreateEventHeader saveStatus={creation.saveStatus} />
-            <BrandSheet>
-                <KeyboardAwareScrollView contentContainerStyle={[styles.content, { paddingHorizontal: horizontalPadding }]} keyboardShouldPersistTaps="handled" style={styles.flex}>
-                    <WizardProgress currentStep={1} />
-                    <Text style={styles.title}>Monte o cardápio</Text>
-                    <Text style={styles.subtitle}>Apresente os pratos na ordem em que serão servidos.</Text>
-
-                    <View style={styles.sequenceCard}>
-                        <Checkbox label="Serviço em sequência" checked={creation.data.isServedInSequence} onChange={creation.setServedInSequence} />
-                        <Text style={styles.sequenceHint}>Entrada, prato principal e sobremesa servidos em etapas.</Text>
-                    </View>
-
-                    {creation.data.dishes.map((dish, index) => (
+        <WizardStep wizard={wizard} title="Cardápio" subtitle="Coloque os pratos na ordem em que vão à mesa.">
+            {dishes.map((dish, index) => {
+                const dishErrors = { name: errors[`dishes.${index}.name`], category: errors[`dishes.${index}.category`] };
+                return (
+                    <View key={dish.id} onLayout={track(`dishes.${index}`)}>
                         <DishInputCard
-                            key={dish.id}
                             index={index}
-                            total={creation.data.dishes.length}
+                            total={dishes.length}
                             dish={dish}
-                            focusName={index === firstInvalidDish}
-                            errors={{ name: errors[`dishes.${index}.name`], category: errors[`dishes.${index}.category`] }}
+                            expanded={opened === dish.id || !!dishErrors.name || !!dishErrors.category}
+                            errors={dishErrors}
+                            onToggle={() => setOpenDish(opened === dish.id ? null : dish.id)}
                             onUpdate={(updates) => creation.updateDish(dish.id, { ...dish, ...updates })}
                             onRemove={() => creation.removeDish(dish.id)}
                             onDuplicate={() => creation.duplicateDish(dish.id)}
                             onMove={(direction) => creation.moveDish(dish.id, direction)}
                         />
-                    ))}
-                    {errors.dishes && <Text style={styles.error}>{errors.dishes}</Text>}
-
-                    <TouchableOpacity
-                        style={styles.addButton}
-                        onPress={() => creation.addDish({ id: Crypto.randomUUID(), name: '', description: '', category: '' })}
-                        accessibilityRole="button"
-                    >
-                        <Ionicons name="add" size={20} color={Palette.orangeDeep} />
-                        <Text style={styles.addButtonText}>Adicionar prato</Text>
-                    </TouchableOpacity>
-
-                    <Text style={styles.sectionTitle}>Informações alimentares</Text>
-                    <View style={styles.dietCard}>
-                        <Checkbox label="Opções veganas e vegetarianas disponíveis" checked={creation.data.veganOptions} onChange={creation.setVeganOptions} />
-                        <Checkbox label="Aceito adaptações por restrições alimentares" checked={creation.data.substitutions} onChange={creation.setSubstitutions} />
-                        <Checkbox label="Cardápio sujeito a alterações de ingredientes" checked={creation.data.menuAlterations} onChange={creation.setMenuAlterations} />
                     </View>
-                </KeyboardAwareScrollView>
-            </BrandSheet>
+                );
+            })}
 
-            <WellcomeBottomBar>
-                <WellcomeButton label="Continuar" onPress={() => void handleNext()} />
-            </WellcomeBottomBar>
-        </View>
+            {dishes.length < MAX_DISHES ? (
+                <TouchableOpacity style={styles.addButton} onPress={addDish} accessibilityRole="button">
+                    <AppIcon name="add" size={20} color={Palette.orangeDeep} />
+                    <Text style={styles.addButtonText}>{dishes.length > 0 ? 'Adicionar outro prato' : 'Adicionar prato'}</Text>
+                </TouchableOpacity>
+            ) : (
+                <Text style={styles.limit}>Você chegou ao limite de {MAX_DISHES} pratos.</Text>
+            )}
+            {errors.dishes ? <Text style={styles.error} accessibilityRole="alert" onLayout={track('dishes')}>{errors.dishes}</Text> : null}
+
+            <StepSection title="Detalhes do serviço" optional>
+                <View style={styles.options}>
+                    <Checkbox label="Servir em etapas: entrada, prato principal e sobremesa" checked={creation.data.isServedInSequence} onChange={creation.setServedInSequence} />
+                    <Checkbox label="Tem opção vegana ou vegetariana" checked={creation.data.veganOptions} onChange={creation.setVeganOptions} />
+                    <Checkbox label="Posso adaptar para restrições alimentares" checked={creation.data.substitutions} onChange={creation.setSubstitutions} />
+                    <Checkbox label="Algum ingrediente pode mudar até o dia" checked={creation.data.menuAlterations} onChange={creation.setMenuAlterations} />
+                </View>
+            </StepSection>
+        </WizardStep>
     );
 }
 
 const styles = StyleSheet.create({
-    screen: {
-        flex: 1,
-        backgroundColor: Palette.paper,
-    },
-    flex: {
-        flex: 1,
-    },
-    content: {
-        paddingTop: Spacing.xl,
-        paddingBottom: 120,
-    },
-    title: {
-        fontSize: 24,
-        fontWeight: '800',
-        letterSpacing: -0.3,
-        color: Palette.ink,
-        marginTop: Spacing.xl,
-    },
-    subtitle: {
-        fontSize: 14,
-        lineHeight: 21,
-        color: Palette.inkSoft,
-        marginTop: Spacing.xs,
-        marginBottom: Spacing.xl,
-    },
-    sequenceCard: {
-        padding: 14,
-        marginBottom: Spacing.xl,
-        borderRadius: 22,
-        borderWidth: 1,
-        borderColor: Palette.lineSoft,
-        backgroundColor: Palette.surface,
-    },
-    sequenceHint: {
-        fontSize: 13,
-        lineHeight: 19,
-        color: Palette.inkSoft,
-        marginLeft: 34,
-    },
-    error: {
-        fontSize: 12,
-        color: Palette.danger,
-        marginBottom: Spacing.md,
-    },
     addButton: {
-        minHeight: 48,
+        minHeight: 52,
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
@@ -145,22 +83,13 @@ const styles = StyleSheet.create({
         borderColor: Palette.orangeDeep,
         backgroundColor: Palette.orangeSoft,
     },
-    addButtonText: {
-        fontSize: 15,
-        fontWeight: '800',
-        color: Palette.orangeDeep,
-    },
-    sectionTitle: {
-        fontSize: 18,
-        fontWeight: '800',
-        color: Palette.ink,
-        marginBottom: Spacing.md,
-    },
-    dietCard: {
-        gap: Spacing.xs,
+    addButtonText: { fontSize: 15, fontWeight: '800', color: Palette.orangeDeep },
+    limit: { marginBottom: Spacing.xxl, fontSize: 14, color: Palette.inkSoft },
+    error: { marginTop: -Spacing.lg, marginBottom: Spacing.xl, fontSize: 13, color: Palette.danger },
+    options: {
+        gap: Spacing.sm,
         paddingHorizontal: 14,
-        paddingVertical: Spacing.sm,
-        marginBottom: Spacing.lg,
+        paddingVertical: Spacing.md,
         borderRadius: 22,
         borderWidth: 1,
         borderColor: Palette.lineSoft,

@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { Modal, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { KeyboardAwareScrollView } from '@/components/ui/KeyboardAwareScrollView';
 import { WellcomeButton } from '@/components/ui/wellcome';
+import { FILTER_CUISINES, VIBES } from '@/entities/event/model/options';
 import { BorderRadius, Palette, Spacing } from '@/shared/constants/theme';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -20,17 +21,6 @@ interface FilterModalProps {
     onApply: (filters: FilterCriteria) => void;
     initialFilters?: FilterCriteria;
 }
-
-const CUISINE_TYPES = [
-    'Brasileira', 'Italiana', 'Japonesa', 'Mexicana',
-    'Árabe', 'Vegana', 'Vegetariana', 'Churrasco',
-    'Pizza', 'Hamburguer', 'Doces', 'Variada'
-];
-
-const VIBES = [
-    'Família', 'Networking', 'Espiritual', 'Casual',
-    'Romântico', 'Festa', 'Jantar a dois', 'Negócios'
-];
 
 const DEFAULT_RADIUS_KM = 60;
 const RADIUS_OPTIONS = [10, 25, 60, 100];
@@ -207,7 +197,7 @@ export function FilterModal({ visible, onClose, onApply, initialFilters }: Filte
                         {/* Cuisine */}
                         <Text style={styles.sectionTitle} accessibilityRole="header">Tipo de comida</Text>
                         <View style={styles.chipsContainer}>
-                            {CUISINE_TYPES.map(cuisine => (
+                            {FILTER_CUISINES.map(cuisine => (
                                 <TouchableOpacity
                                     key={cuisine}
                                     style={[

@@ -247,25 +247,28 @@ export default function EventRegistrationsScreen() {
                     </View>
                 </TouchableOpacity>
 
-                <View style={[
-                    styles.statusExplanation,
-                    confirmed
-                        ? styles.statusExplanationConfirmed
-                        : awaitingPayment
-                            ? styles.statusExplanationPayment
-                            : styles.statusExplanationPending,
-                ]}>
-                    <Ionicons
-                        name={confirmed
-                            ? 'checkmark-circle-outline'
-                            : awaitingPayment ? 'card-outline' : 'time-outline'}
-                        size={17}
-                        color={confirmed
-                            ? Palette.green
-                            : awaitingPayment ? Palette.blue : Palette.orangeDeep}
-                    />
-                    <Text style={styles.statusExplanationText}>{getStatusExplanation(item)}</Text>
-                </View>
+                {/* The notice above the list already explains the ones waiting for approval. */}
+                {!isAwaitingHostApproval(item) && (
+                    <View style={[
+                        styles.statusExplanation,
+                        confirmed
+                            ? styles.statusExplanationConfirmed
+                            : awaitingPayment
+                                ? styles.statusExplanationPayment
+                                : styles.statusExplanationPending,
+                    ]}>
+                        <Ionicons
+                            name={confirmed
+                                ? 'checkmark-circle-outline'
+                                : awaitingPayment ? 'card-outline' : 'time-outline'}
+                            size={17}
+                            color={confirmed
+                                ? Palette.green
+                                : awaitingPayment ? Palette.blue : Palette.orangeDeep}
+                        />
+                        <Text style={styles.statusExplanationText}>{getStatusExplanation(item)}</Text>
+                    </View>
+                )}
 
                 {/* Bio snippet */}
                 {item.user?.bio && (

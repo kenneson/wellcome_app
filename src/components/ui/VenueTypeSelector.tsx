@@ -23,6 +23,7 @@ export function VenueTypeSelector({ value, permissionConfirmed, onChange, error 
                             <SelectionCard
                                 label={option.label}
                                 description={option.description}
+                                icon={option.icon}
                                 selected={selected}
                                 onPress={() => {
                                     if (!selected) onChange({ venueType: option.value, venuePermissionConfirmed: false });

@@ -11,6 +11,7 @@ interface WellcomeDatePickerSheetProps {
   value: Date;
   mode: 'date' | 'time';
   minimumDate?: Date;
+  maximumDate?: Date;
   reducedMotion?: boolean;
   onChange: (value: Date) => void;
   onCancel: () => void;
@@ -23,6 +24,7 @@ export function WellcomeDatePickerSheet({
   value,
   mode,
   minimumDate,
+  maximumDate,
   reducedMotion = false,
   onChange,
   onCancel,
@@ -55,6 +57,7 @@ export function WellcomeDatePickerSheet({
                 textColor={Palette.ink}
                 accentColor={Palette.orangeDeep}
                 minimumDate={minimumDate}
+                maximumDate={maximumDate}
                 onChange={(_, selected) => selected && onChange(selected)}
                 style={styles.picker}
               />

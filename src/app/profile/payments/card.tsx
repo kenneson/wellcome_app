@@ -131,9 +131,10 @@ export default function AddPaymentCardScreen() {
                             </View>
                         </View>
 
-                        <Field label="Nome impresso no cartão" value={holderName} error={errors.holderName} onChangeText={(value) => { setHolderName(value); clearError('holderName'); }} autoCapitalize="characters" />
+                        <Field label="Nome impresso no cartão" placeholder="Como aparece no cartão" value={holderName} error={errors.holderName} onChangeText={(value) => { setHolderName(value); clearError('holderName'); }} autoCapitalize="characters" />
                         <Field
                             label="Número do cartão"
+                            placeholder="0000 0000 0000 0000"
                             value={number}
                             error={errors.number}
                             onChangeText={(value) => { setNumber(formatCardNumber(value)); clearError('number'); }}
@@ -175,9 +176,13 @@ export default function AddPaymentCardScreen() {
                             </View>
                         </View>
 
-                        {[errors.expiryMonth, errors.expiryYear, errors.ccv].filter(Boolean).map((message) => (
-                            <Text key={message} style={styles.errorText} accessibilityRole="alert">{message}</Text>
-                        ))}
+                        {errors.expiryMonth || errors.expiryYear || errors.ccv ? (
+                            <Text style={styles.errorText} accessibilityRole="alert">
+                                {[errors.expiryMonth, errors.expiryYear, errors.ccv].filter(Boolean).length === 1
+                                    ? errors.expiryMonth || errors.expiryYear || errors.ccv
+                                    : 'Confira a validade e o código de segurança (CVV).'}
+                            </Text>
+                        ) : null}
 
                         <View style={styles.defaultRow}>
                             <View style={styles.flexText}>
@@ -263,7 +268,7 @@ const styles = StyleSheet.create({
     input: { minHeight: 48, borderWidth: 1, borderColor: Palette.line, borderRadius: BorderRadius.lg, paddingHorizontal: Spacing.lg, fontSize: 16, color: Palette.ink, backgroundColor: Palette.surface },
     row: { flexDirection: 'row', gap: 10 },
     smallField: { flex: 1 },
-    defaultRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.lg, paddingVertical: Spacing.sm },
+    defaultRow: { marginTop: Spacing.md, flexDirection: 'row', alignItems: 'center', gap: Spacing.lg, paddingVertical: Spacing.sm },
     flexText: { flex: 1 },
     defaultTitle: { fontSize: 15, fontWeight: '800', color: Palette.ink },
     defaultSubtitle: { fontSize: 13, color: Palette.inkSoft, lineHeight: 18, marginTop: 2 },

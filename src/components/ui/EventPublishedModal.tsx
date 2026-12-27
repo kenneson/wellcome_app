@@ -9,15 +9,17 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 interface EventPublishedModalProps {
     visible: boolean;
     eventTitle?: string;
-    onGoToFeed: () => void;
+    onClose: () => void;
     onViewEvent: () => void;
+    onShare: () => void;
 }
 
 export function EventPublishedModal({
     visible,
     eventTitle,
-    onGoToFeed,
+    onClose,
     onViewEvent,
+    onShare,
 }: EventPublishedModalProps) {
     const reducedMotion = useReducedMotion();
 
@@ -27,7 +29,7 @@ export function EventPublishedModal({
             transparent
             animationType={reducedMotion ? 'none' : 'fade'}
             statusBarTranslucent
-            onRequestClose={onGoToFeed}
+            onRequestClose={onClose}
         >
             <SafeAreaView
                 style={styles.backdrop}
@@ -45,36 +47,27 @@ export function EventPublishedModal({
                         style={styles.title}
                         accessibilityRole="header"
                     >
-                        Parabéns! Seu evento está no ar
+                        Seu evento está no ar!
                     </Text>
                     <Text style={styles.body}>
                         {eventTitle
-                            ? `“${eventTitle}” foi publicado com sucesso.`
-                            : 'Seu evento foi publicado com sucesso.'}
+                            ? `“${eventTitle}” já aparece para as pessoas da cidade escolhida.`
+                            : 'Ele já aparece para as pessoas da cidade escolhida.'}
                     </Text>
 
                     <View style={styles.note}>
                         <View style={styles.noteRow}>
-                            <Ionicons name="compass-outline" size={20} color={Palette.orangeDeep} />
+                            <Ionicons name="notifications-outline" size={20} color={Palette.orangeDeep} />
                             <Text style={styles.noteText}>
-                                Ele já está disponível no feed para participantes da cidade escolhida.
-                                Para gerenciar inscrições, acesse Perfil → Meus Eventos Criados.
+                                Avisamos você a cada inscrição. Acompanhe tudo na aba Anfitrião.
                             </Text>
                         </View>
                     </View>
 
                     <View style={styles.actions}>
-                        <WellcomeButton
-                            label="Ver meu evento"
-                            variant="outline"
-                            icon="eye-outline"
-                            onPress={onViewEvent}
-                        />
-                        <WellcomeButton
-                            label="Voltar para o feed"
-                            icon="home-outline"
-                            onPress={onGoToFeed}
-                        />
+                        <WellcomeButton label="Convidar pessoas" icon="share-outline" onPress={onShare} />
+                        <WellcomeButton label="Ver meu evento" variant="outline" onPress={onViewEvent} />
+                        <WellcomeButton label="Agora não" variant="ghost" onPress={onClose} />
                     </View>
                 </View>
             </SafeAreaView>

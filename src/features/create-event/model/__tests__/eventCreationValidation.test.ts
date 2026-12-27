@@ -1,9 +1,14 @@
 import { EventCreationState } from '@/entities/event/model/types';
+import { defaultEventCreationState } from '../useCreateEvent';
 import {
+    describePending,
     firstInvalidStep,
+    isPristineEvent,
     validateCompleteEvent,
     validateEventStep,
 } from '../eventCreationValidation';
+
+jest.mock('@/services/api/EventService', () => ({ eventService: {} }));
 
 function validEvent(): EventCreationState {
     const start = new Date(Date.now() + 48 * 60 * 60 * 1000);
@@ -93,5 +98,22 @@ describe('event creation validation', () => {
 
     it('routes menu errors back to the second step', () => {
         expect(firstInvalidStep({ 'dishes.0.name': 'Informe o prato' })).toBe(1);
+    });
+});
+
+describe('draft helpers', () => {
+    it('treats an untouched form as pristine and anything typed as a draft', () => {
+        expect(isPristineEvent(defaultEventCreationState)).toBe(true);
+        const { details } = defaultEventCreationState;
+        expect(isPristineEvent({ ...defaultEventCreationState, details: { ...details, title: 'J' } })).toBe(false);
+        expect(isPristineEvent({ ...defaultEventCreationState, details: { ...details, maxGuests: '12' } })).toBe(false);
+        expect(isPristineEvent(validEvent())).toBe(false);
+    });
+
+    it('names what is missing, or counts it when the list is long', () => {
+        expect(describePending({})).toBe('');
+        expect(describePending({ eventDate: 'x', price: 'x' })).toBe('Confira: data e valor');
+        expect(describePending({ 'dishes.0.name': 'x', 'dishes.2.name': 'x' })).toBe('Confira: nome do prato');
+        expect(describePending(validateEventStep(defaultEventCreationState, 0))).toBe('Faltam 5 informações nesta etapa');
     });
 });

@@ -13,10 +13,12 @@ type SearchModalProps = {
     onChangeQuery: (query: string) => void;
     onClose: () => void;
     children: React.ReactNode;
+    /** Opens the keyboard right away; turn off when there is a list worth reading first. */
+    autoFocus?: boolean;
 };
 
 /** Full screen search: a title, one field and the results below it. */
-export function SearchModal({ visible, title, placeholder, query, onChangeQuery, onClose, children }: SearchModalProps) {
+export function SearchModal({ visible, title, placeholder, query, onChangeQuery, onClose, children, autoFocus = true }: SearchModalProps) {
     const reducedMotion = useReducedMotion();
     const insets = useSafeAreaInsets();
     // Native modals can lose the provider measurement on iOS. The initial
@@ -40,7 +42,7 @@ export function SearchModal({ visible, title, placeholder, query, onChangeQuery,
                         style={styles.closeButton}
                         onPress={onClose}
                         accessibilityRole="button"
-                        accessibilityLabel="Fechar busca"
+                        accessibilityLabel="Fechar"
                         testID="location-modal-close"
                     >
                         <AppIcon name="close" size={24} color={Palette.ink} />
@@ -58,7 +60,7 @@ export function SearchModal({ visible, title, placeholder, query, onChangeQuery,
                             accessibilityLabel={placeholder}
                             value={query}
                             onChangeText={onChangeQuery}
-                            autoFocus
+                            autoFocus={autoFocus}
                             autoCorrect={false}
                             clearButtonMode="never"
                             returnKeyType="search"

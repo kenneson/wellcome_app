@@ -1,6 +1,6 @@
 import React, { createContext, ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { useGlobalSearchParams, useLocalSearchParams } from 'expo-router';
 import * as Crypto from 'expo-crypto';
 import { EventCreationSaveStatus, EventCreationState } from '@/entities/event/model/types';
 import { validateCompleteEvent } from '@/features/create-event/model/eventCreationValidation';
@@ -13,6 +13,10 @@ type ViewModel = ReturnType<typeof useEventCreationViewModel>;
 type EventCreationContextType = ViewModel & {
     draftId: string | null;
     draftReady: boolean;
+    /** A saved draft is still being opened, so there is nothing to show yet. */
+    restoring: boolean;
+    restoreFailed: boolean;
+    retryRestore: () => void;
     saveStatus: EventCreationSaveStatus;
     currentStep: number;
     setCurrentStep: (step: number) => void;
@@ -26,7 +30,15 @@ const EventCreationContext = createContext<EventCreationContextType | null>(null
 export function EventCreationProvider({ children, enableDrafts = false }: { children: ReactNode; enableDrafts?: boolean }) {
     const viewModel = useEventCreationViewModel();
     const params = useLocalSearchParams<{ draftId?: string | string[] }>();
-    const requestedDraftId = Array.isArray(params.draftId) ? params.draftId[0] : params.draftId;
+    const globalParams = useGlobalSearchParams<{ draftId?: string | string[] }>();
+    // A link opened from outside only exposes the draft in the global params. The id is
+    // read once: later steps change the address without changing the draft.
+    const [requestedDraftId] = useState(() => {
+        const value = params.draftId ?? globalParams.draftId;
+        return enableDrafts ? (Array.isArray(value) ? value[0] : value) : undefined;
+    });
+    const [restoreFailed, setRestoreFailed] = useState(false);
+    const [restoreAttempt, setRestoreAttempt] = useState(0);
     const [draftId, setDraftId] = useState<string | null>(null);
     const [draftReady, setDraftReady] = useState(!enableDrafts);
     const [saveStatus, setSaveStatus] = useState<EventCreationSaveStatus>('idle');
@@ -60,6 +72,7 @@ export function EventCreationProvider({ children, enableDrafts = false }: { chil
                 setDraftId(requestedDraftId);
             }
             const localDraft = await eventDraftService.loadLocal(requestedDraftId ?? null);
+            const opened = JSON.stringify(localDraft?.payload ?? eventDraftService.serialize(dataRef.current));
             if (active && localDraft) {
                 revisionRef.current = localDraft.revision;
                 setCurrentStepState(localDraft.currentStep);
@@ -77,13 +90,21 @@ export function EventCreationProvider({ children, enableDrafts = false }: { chil
                         draft.revision,
                     );
                 }
+                if (!requestedDraftId && draftClosedRef.current) {
+                    // The host left before the empty draft was created on the server.
+                    await eventDraftService.delete(draft.id);
+                    return;
+                }
                 if (!active) return;
                 const restored = resolveDraftRestore(draft, localDraft, !!requestedDraftId);
                 setDraftId(draft.id);
                 draftIdRef.current = draft.id;
                 revisionRef.current = draft.revision;
                 setCurrentStepState(restored.currentStep);
-                if (Object.keys(restored.payload).length > 0) {
+                // The server may answer after the host has started typing; what is on the screen wins.
+                const typedMeanwhile = !requestedDraftId
+                    && JSON.stringify(eventDraftService.serialize(dataRef.current)) !== opened;
+                if (!typedMeanwhile && Object.keys(restored.payload).length > 0) {
                     replaceDataRef.current(eventDraftService.hydrate(restored.payload));
                 }
                 const savedDetails = restored.payload.details as { coverImage?: string | null } | undefined;
@@ -94,13 +115,23 @@ export function EventCreationProvider({ children, enableDrafts = false }: { chil
             } catch (error) {
                 if (!active) return;
                 setSaveStatus(error instanceof TypeError ? 'offline' : 'error');
-            } finally {
-                if (active) setDraftReady(true);
+                // Without a copy to show, editing would start from a blank form over the saved draft.
+                if (requestedDraftId && !localDraft) {
+                    setRestoreFailed(true);
+                    return;
+                }
             }
+            if (active) setDraftReady(true);
         })();
 
         return () => { active = false; };
-    }, [enableDrafts, requestedDraftId]);
+    }, [enableDrafts, requestedDraftId, restoreAttempt]);
+
+    const retryRestore = useCallback(() => {
+        initializedRef.current = false;
+        setRestoreFailed(false);
+        setRestoreAttempt((attempt) => attempt + 1);
+    }, []);
 
     const persistSnapshot = useCallback(async (snapshot: EventCreationState, step: number) => {
         if (!enableDrafts || draftClosedRef.current) return;
@@ -262,6 +293,9 @@ export function EventCreationProvider({ children, enableDrafts = false }: { chil
             ...viewModel,
             draftId,
             draftReady,
+            restoring: !!requestedDraftId && !draftReady,
+            restoreFailed,
+            retryRestore,
             saveStatus,
             currentStep,
             setCurrentStep,

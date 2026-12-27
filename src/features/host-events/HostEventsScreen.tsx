@@ -102,11 +102,8 @@ function formatEventDate(event: HostEvent) {
     const date = getEventStart(event);
     if (!date || Number.isNaN(date.getTime())) return 'Data a confirmar';
 
-    return date.toLocaleDateString('pt-BR', {
-        weekday: 'short',
-        day: '2-digit',
-        month: 'short',
-    }).replace('.', '');
+    const day = date.toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, '');
+    return `${day}, ${date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
 }
 
 function eventLocation(event: HostEvent) {
@@ -628,24 +625,6 @@ function EventCard({ event, onOpen, onEdit, onRegistrations, onDelete }: EventCa
                 </View>
             )}
 
-            {pending > 0 && (
-                <TouchableOpacity
-                    style={styles.pendingAction}
-                    onPress={onRegistrations}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Revisar ${pending} inscrições pendentes`}
-                >
-                    <View style={styles.pendingActionIcon}>
-                        <AppIcon name="person-add-outline" size={20} color={palette.warning} />
-                    </View>
-                    <View style={styles.pendingActionCopy}>
-                        <Text style={styles.pendingActionTitle}>Há pessoas esperando sua resposta</Text>
-                        <Text style={styles.pendingActionDescription}>Toque para analisar as solicitações.</Text>
-                    </View>
-                    <AppIcon name="chevron-forward" size={20} color={palette.warning} />
-                </TouchableOpacity>
-            )}
-
             {needsLocationReview && (
                 <TouchableOpacity style={styles.locationWarning} onPress={onEdit} accessibilityRole="button">
                     <AppIcon name="warning-outline" size={19} color={Palette.orangeDarker} />
@@ -661,7 +640,7 @@ function EventCard({ event, onOpen, onEdit, onRegistrations, onDelete }: EventCa
                     accessibilityRole="button"
                 >
                     <AppIcon name="people-outline" size={18} color="#FFFFFF" />
-                    <Text style={styles.cardActionPrimaryText}>{pending > 0 ? 'Revisar' : 'Inscrições'}</Text>
+                    <Text style={styles.cardActionPrimaryText}>{pending > 0 ? `Revisar ${pending}` : 'Inscrições'}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity style={styles.cardAction} onPress={onOpen} accessibilityRole="button">
                     <AppIcon name="eye-outline" size={18} color={palette.text} />
@@ -726,7 +705,7 @@ function DraftCard({ draft, onContinue, onDelete }: DraftCardProps) {
                 )}
                 <View style={styles.draftCopy}>
                     <Text style={styles.draftTitle} numberOfLines={2}>{title}</Text>
-                    <Text style={styles.draftProgressLabel}>Etapa {savedStep + 1} de {DRAFT_STEP_ROUTES.length}</Text>
+                    <Text style={styles.draftProgressLabel}>{savedStep + 1 === DRAFT_STEP_ROUTES.length ? 'Falta revisar e publicar' : `Etapa ${savedStep + 1} de ${DRAFT_STEP_ROUTES.length}`}</Text>
                     <View style={styles.draftProgressTrack}>
                         <View style={[styles.draftProgressFill, { width: `${progress}%` }]} />
                     </View>
@@ -932,20 +911,6 @@ const styles = StyleSheet.create({
     capacityValue: { fontSize: 11, fontWeight: '800', color: palette.text },
     progressTrack: { height: 6, overflow: 'hidden', borderRadius: 3, backgroundColor: Palette.track },
     progressFill: { height: '100%', borderRadius: 3, backgroundColor: palette.primary },
-    pendingAction: {
-        minHeight: 72,
-        flexDirection: 'row',
-        alignItems: 'center',
-        paddingHorizontal: Spacing.lg,
-        paddingVertical: Spacing.md,
-        borderTopWidth: 1,
-        borderTopColor: Palette.line,
-        backgroundColor: palette.warningSoft,
-    },
-    pendingActionIcon: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: Palette.orangeSoft },
-    pendingActionCopy: { flex: 1, paddingHorizontal: Spacing.md },
-    pendingActionTitle: { fontSize: 13, lineHeight: 17, fontWeight: '800', color: palette.text },
-    pendingActionDescription: { marginTop: 2, fontSize: 11, lineHeight: 15, color: palette.muted },
     locationWarning: {
         minHeight: 56,
         flexDirection: 'row',

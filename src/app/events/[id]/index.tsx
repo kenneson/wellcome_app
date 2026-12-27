@@ -19,7 +19,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useState } from 'react';
-import { ActivityIndicator, Alert, Linking, Platform, Share, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { KeyboardAwareScrollView } from '@/components/ui/KeyboardAwareScrollView';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { findVenue } from '@/entities/event/model/venue';
@@ -28,6 +28,7 @@ import { openLogin } from '@/shared/lib/navigation';
 import { friendlyErrorMessage } from '@/shared/lib/errorMessages';
 import { LoadErrorState } from '@/components/ui/LoadErrorState';
 import { BrandSheet, BrandStackHeader } from '@/components/ui/wellcome';
+import { shareEvent } from '@/features/events/shareEvent';
 import { notify } from '@/shared/lib/notify';
 
 // Map facilities/rules to icons/labels
@@ -205,14 +206,8 @@ export default function EventDetailsScreen() {
         }
     };
 
-    const handleShare = async () => {
-        try {
-            await Share.share({
-                message: `Confira este evento: ${event?.title} no Wellcome!`,
-            });
-        } catch (error) {
-            // ignore
-        }
+    const handleShare = () => {
+        if (event) void shareEvent({ title: event.title, date: event.eventDate, city: event.city });
     };
 
     const handleCreateReview = async (rating: number, comment: string) => {
@@ -410,6 +405,7 @@ export default function EventDetailsScreen() {
 
                 <View style={styles.sheet}>
                     {/* Title */}
+                    {event.eventType ? <Text style={styles.eventType}>{event.eventType.toUpperCase()}</Text> : null}
                     <Text style={styles.title}>{event.title}</Text>
 
                     {participantFlowStatus && (
@@ -476,59 +472,30 @@ export default function EventDetailsScreen() {
                         />
                         <View style={styles.flex}>
                             <Text style={styles.hostRowName} numberOfLines={1}>{hostName}</Text>
-                            <Text style={styles.hostRowMeta} numberOfLines={1}>
-                                {event.location || event.host?.neighborhood || 'Localização não informada'}
-                            </Text>
+                            <Text style={styles.hostRowMeta} numberOfLines={1}>{event.host?.occupation || 'Quem recebe'}</Text>
                         </View>
                     </View>
 
-                    {/* Info Grid */}
-                    <View style={styles.tiles}>
-                        {/* Spots */}
-                        <View style={styles.tile}>
-                            <View style={styles.tileIcon}>
-                                <Ionicons name="people-outline" size={20} color={Palette.orangeDeep} />
-                            </View>
-                            <Text style={styles.tileTitle}>{event.maxGuests} {event.maxGuests === 1 ? 'lugar' : 'lugares'}</Text>
-                            <Text style={styles.tileAccent}>{formatSpotsAvailable(participantCount, event.maxGuests)}</Text>
-                        </View>
-
-                        {/* Price */}
-                        <View style={styles.tile}>
-                            <View style={styles.tileIcon}>
-                                <Ionicons name="cash-outline" size={20} color={Palette.orangeDeep} />
-                            </View>
-                            <Text style={styles.tilePrice}>{formatPrice(event.price)}</Text>
-                            <Text style={styles.tileMeta}>{isPaidEvent ? 'por convidado' : 'inscrição sem custo'}</Text>
-                        </View>
-
-                        {/* Type/Time */}
-                        <View style={styles.tile}>
-                            <View style={styles.tileIcon}>
-                                <Ionicons name="restaurant-outline" size={20} color={Palette.orangeDeep} />
-                            </View>
-                            <Text style={styles.tileTitle}>{event.eventType || 'Evento'}</Text>
-                            <Text style={styles.tileMeta}>
-                                {event.endTime
-                                    ? `das ${new Date(event.eventDate).toLocaleTimeString('pt-BR', {hour: '2-digit', minute:'2-digit'})} às ${new Date(event.endTime).toLocaleTimeString('pt-BR', {hour: '2-digit', minute:'2-digit'})}`
-                                    : 'Horário a definir'}
-                            </Text>
-                        </View>
-
-                        {/* Date */}
-                        <View style={styles.tile}>
-                            <View style={styles.tileIcon}>
-                                <Ionicons name="calendar-outline" size={20} color={Palette.orangeDeep} />
-                            </View>
-                            <Text style={styles.tileTitle}>
-                                {date.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' })}
-                            </Text>
-                            <Text style={styles.tileMeta}>
-                                {event.reservationDeadline
-                                    ? `Reservas até ${new Date(event.reservationDeadline).toLocaleDateString('pt-BR', { day: 'numeric', month: '2-digit' })}`
-                                    : 'Reservas até o início'}
-                            </Text>
-                        </View>
+                    {/* When, where and how many */}
+                    <View style={[styles.card, styles.facts]}>
+                        <FactRow icon="calendar-outline" title={formatEventDay(date)} meta={formatEventHours(date, event.endTime)} />
+                        <FactRow
+                            icon="location-outline"
+                            title={venue?.badge ?? (event.location || 'Local a definir')}
+                            meta={venue && event.location ? event.location : 'O endereço completo aparece depois da confirmação'}
+                        />
+                        <FactRow
+                            icon="people-outline"
+                            title={`${event.maxGuests} ${event.maxGuests === 1 ? 'lugar' : 'lugares'}`}
+                            meta={formatSpotsAvailable(participantCount, event.maxGuests)}
+                        />
+                        <FactRow
+                            icon="cash-outline"
+                            title={isPaidEvent ? `${formatPrice(event.price)} por pessoa` : 'Gratuito'}
+                            meta={event.reservationDeadline
+                                ? `Inscrições até ${new Date(event.reservationDeadline).toLocaleString('pt-BR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}`
+                                : 'Inscrições até o início'}
+                        />
                     </View>
 
                     {/* Description */}
@@ -634,9 +601,7 @@ export default function EventDetailsScreen() {
                                 )}
                             </View>
 
-                            <Text style={styles.body}>
-                                {event.host?.bio || `Sou ${hostName}, adoro receber pessoas e cozinhar!`}
-                            </Text>
+                            {event.host?.bio ? <Text style={styles.body}>{event.host.bio}</Text> : null}
 
                             {/* Contact Host Button */}
                             {!isHost && (
@@ -875,6 +840,30 @@ export default function EventDetailsScreen() {
     );
 }
 
+function formatEventDay(date: Date): string {
+    const day = date.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+    return day.charAt(0).toUpperCase() + day.slice(1);
+}
+
+function formatEventHours(start: Date, end?: string | Date | null): string {
+    const time = (value: Date) => value.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    return end ? `Das ${time(start)} às ${time(new Date(end))}` : `Começa às ${time(start)}`;
+}
+
+function FactRow({ icon, title, meta }: { icon: string; title: string; meta: string }) {
+    return (
+        <View style={styles.fact} accessible>
+            <View style={styles.factIcon}>
+                <Ionicons name={icon} size={20} color={Palette.orangeDeep} />
+            </View>
+            <View style={styles.flex}>
+                <Text style={styles.factTitle}>{title}</Text>
+                <Text style={styles.factMeta}>{meta}</Text>
+            </View>
+        </View>
+    );
+}
+
 const styles = StyleSheet.create({
     screen: { flex: 1, backgroundColor: Palette.paper },
     loading: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: Palette.paper },
@@ -975,35 +964,12 @@ const styles = StyleSheet.create({
     },
     hostRowName: { flexShrink: 1, fontSize: 16, fontWeight: '800', color: Palette.ink },
     hostRowMeta: { fontSize: 14, color: Palette.inkSoft, marginTop: 2 },
-    tiles: {
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-        justifyContent: 'space-between',
-        rowGap: Spacing.md,
-        marginBottom: Spacing.xxl,
-    },
-    tile: {
-        width: '48%',
-        backgroundColor: Palette.surface,
-        borderWidth: 1,
-        borderColor: Palette.lineSoft,
-        borderRadius: 22,
-        padding: 14,
-        gap: 4,
-    },
-    tileIcon: {
-        width: 36,
-        height: 36,
-        borderRadius: 18,
-        backgroundColor: Palette.orangeSoft,
-        alignItems: 'center',
-        justifyContent: 'center',
-        marginBottom: Spacing.sm,
-    },
-    tileTitle: { fontSize: 15, fontWeight: '800', color: Palette.ink },
-    tilePrice: { fontSize: 20, fontWeight: '800', color: Palette.ink },
-    tileMeta: { fontSize: 12, color: Palette.inkSoft },
-    tileAccent: { fontSize: 12, fontWeight: '700', color: Palette.orangeDeep },
+    eventType: { fontSize: 12, fontWeight: '800', letterSpacing: 1.2, color: Palette.orangeDeep, marginBottom: Spacing.xs },
+    facts: { gap: Spacing.lg, marginBottom: Spacing.xxl },
+    fact: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
+    factIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: Palette.orangeSoft },
+    factTitle: { fontSize: 16, fontWeight: '800', color: Palette.ink },
+    factMeta: { fontSize: 14, lineHeight: 20, color: Palette.inkSoft },
     section: { marginBottom: Spacing.xxl },
     sectionTitle: { fontSize: 18, fontWeight: '800', color: Palette.ink, marginBottom: Spacing.md },
     body: { fontSize: 15, lineHeight: 22, color: Palette.inkSoft },

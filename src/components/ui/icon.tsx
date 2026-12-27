@@ -1,4 +1,8 @@
 import {
+  ArrowDown,
+  ArrowUp,
+  Like1,
+  Minus,
   Activity,
   Add,
   Bus,
@@ -12,6 +16,7 @@ import {
   Alarm,
   ArrowCircleDown,
   ArrowDown2,
+  ArrowRight2,
   ArrowLeft,
   ArrowRight,
   ArrowUp2,
@@ -62,7 +67,6 @@ import {
   Refresh,
   Reserve,
   ScanBarcode,
-  SearchNormal1,
   Send2,
   Setting2,
   Share,
@@ -77,6 +81,33 @@ import {
   type Icon as IconsaxIcon,
   type IconProps,
 } from 'iconsax-react-nativejs';
+import Svg, { Path } from 'react-native-svg';
+
+/** Iconsax only draws these inside a circle, which doubles up in round buttons and checkboxes. */
+function Check({ color, size }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path d="M5 12.5l4.5 4.5L19 7.5" stroke={color} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  );
+}
+
+/** The Iconsax handle is so short that it reads as a plain circle at small sizes. */
+function Search({ color, size }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path d="M10.5 18a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15zM16 16l5 5" stroke={color} strokeWidth={1.8} strokeLinecap="round" />
+    </Svg>
+  );
+}
+
+function Cross({ color, size }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path d="M6 6l12 12M18 6L6 18" stroke={color} strokeWidth={2} strokeLinecap="round" />
+    </Svg>
+  );
+}
 
 const ICONS: Record<string, IconsaxIcon> = {
   add: Add,
@@ -108,6 +139,11 @@ const ICONS: Record<string, IconsaxIcon> = {
   'alarm-outline': Alarm,
   'alert-circle': Danger,
   'alert-circle-outline': Danger,
+  'arrow-up': ArrowUp,
+  'arrow-down': ArrowDown,
+  'hand-left': Like1,
+  remove: Minus,
+  briefcase: Briefcase,
   'arrow-back': ArrowLeft,
   'arrow-down-circle-outline': ArrowCircleDown,
   'arrow-forward': ArrowRight,
@@ -125,16 +161,16 @@ const ICONS: Record<string, IconsaxIcon> = {
   'chatbubble-ellipses-outline': Message,
   'chatbubble-outline': Message,
   'chatbubbles-outline': Messages,
-  checkmark: TickCircle,
+  checkmark: Check,
   'checkmark-circle': TickCircle,
   'checkmark-circle-outline': TickCircle,
   'chevron.left': ArrowLeft,
-  'chevron.right': ArrowRight,
+  'chevron.right': ArrowRight2,
   'chevron-back': ArrowLeft,
   'chevron-down': ArrowDown2,
-  'chevron-forward': ArrowRight,
+  'chevron-forward': ArrowRight2,
   'chevron-up': ArrowUp2,
-  close: CloseCircle,
+  close: Cross,
   'close-circle': CloseCircle,
   'close-circle-outline': CloseCircle,
   'cloud-offline-outline': CloudCross,
@@ -164,7 +200,7 @@ const ICONS: Record<string, IconsaxIcon> = {
   'lock-closed': Lock,
   'lock-closed-outline': Lock,
   'lock-open-outline': Unlock,
-  magnifyingglass: SearchNormal1,
+  magnifyingglass: Search,
   map: Map1,
   menu: Menu,
   'menu-outline': Menu,
@@ -195,8 +231,8 @@ const ICONS: Record<string, IconsaxIcon> = {
   'ticket-outline': Ticket,
   'return-down-back-outline': Back,
   'scan-outline': ScanBarcode,
-  search: SearchNormal1,
-  'search-outline': SearchNormal1,
+  search: Search,
+  'search-outline': Search,
   send: Send2,
   'settings-outline': Setting2,
   'share-outline': Share,
