@@ -1,3 +1,4 @@
+import { showDialog } from '@/shared/lib/dialog';
 import { userService } from '@/services/api/UserService';
 import { walletService } from '@/services/api/WalletService';
 import { supabase } from '@/shared/lib/supabase';
@@ -8,7 +9,6 @@ import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
     ActivityIndicator,
-    Alert,
     RefreshControl,
     ScrollView,
     StyleSheet,
@@ -95,9 +95,9 @@ export default function WalletScreen() {
             return;
         }
 
-        Alert.alert(
-            'Confirmar saque',
-            `Deseja solicitar o saque de todo o saldo disponível?\n\nValor: ${formatCurrency(balance)}\nChave Pix: ${pixKey}`,
+        showDialog(
+            'Sacar todo o saldo?',
+            `Valor: ${formatCurrency(balance)}\nChave Pix: ${pixKey}`,
             [
                 { text: 'Cancelar', style: 'cancel' },
                 {
@@ -116,7 +116,7 @@ export default function WalletScreen() {
                         }
                     }
                 }
-            ]
+            ], 'wallet-outline'
         );
     }
 

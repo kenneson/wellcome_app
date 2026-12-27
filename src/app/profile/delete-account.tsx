@@ -1,3 +1,4 @@
+import { showDialog } from '@/shared/lib/dialog';
 import { KeyboardAwareScrollView } from '@/components/ui/KeyboardAwareScrollView';
 import { requestAppleRevocationCode } from '@/features/auth/signInWithApple';
 import { userService } from '@/services/api/UserService';
@@ -8,7 +9,6 @@ import { BorderRadius, Palette, Spacing } from '@/shared/constants/theme';
 import React, { useState } from 'react';
 import {
     ActivityIndicator,
-    Alert,
     StyleSheet,
     Text,
     TextInput,
@@ -33,8 +33,8 @@ export default function DeleteAccountScreen() {
             return;
         }
 
-        Alert.alert(
-            'Excluir conta',
+        showDialog(
+            'Excluir sua conta?',
             'Essa ação é permanente. Você perde o acesso e seus dados pessoais são apagados.',
             [
                 { text: 'Cancelar', style: 'cancel' },
@@ -58,6 +58,7 @@ export default function DeleteAccountScreen() {
                     },
                 },
             ],
+            'trash-outline',
         );
     }
 

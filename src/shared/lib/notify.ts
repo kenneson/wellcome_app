@@ -24,7 +24,7 @@ function show(kind: NoticeKind, title: string, message?: string) {
 
 /**
  * Short messages at the top of the screen that do not stop the person.
- * Use `Alert.alert` only to confirm something that can't be undone or that moves money,
+ * Use `showDialog` only to confirm something that can't be undone or that moves money,
  * and show a mistake in a form next to the field itself.
  */
 export const notify = {

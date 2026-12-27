@@ -1,3 +1,4 @@
+import { showDialog } from '@/shared/lib/dialog';
 import { BillingWallet, paymentService } from '@/services/api/PaymentService';
 import { supabase } from '@/shared/lib/supabase';
 import { displayCardBrand, formatCpf, formatPhone, formatPostalCode, onlyDigits } from '@/shared/lib/paymentValidation';
@@ -8,7 +9,6 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useState } from 'react';
 import {
     ActivityIndicator,
-    Alert,
     StyleSheet,
     Text,
     TextInput,
@@ -127,7 +127,7 @@ export default function PaymentsProfileScreen() {
     };
 
     const deleteCard = (cardId: string, description: string) => {
-        Alert.alert('Remover cartão', `Remover ${description} dos seus pagamentos?`, [
+        showDialog('Remover cartão?', `${description} sai dos seus pagamentos.`, [
             { text: 'Cancelar', style: 'cancel' },
             {
                 text: 'Remover',
@@ -141,7 +141,7 @@ export default function PaymentsProfileScreen() {
                     }
                 },
             },
-        ]);
+        ], 'card-outline');
     };
 
     const setDefault = async (cardId: string) => {

@@ -1,10 +1,11 @@
+import { showDialog } from '@/shared/lib/dialog';
 import { AppIcon } from '@/components/ui/icon';
 import { WellcomeField } from '@/components/ui/wellcome';
 import { DISH_CATEGORIES } from '@/entities/event/model/options';
 import { Dish } from '@/entities/event/model/types';
 import { BorderRadius, Palette, Spacing } from '@/shared/constants/theme';
 import React from 'react';
-import { Alert, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
 interface DishInputCardProps {
     index: number;
@@ -29,10 +30,10 @@ export function DishInputCard({ index, total, dish, expanded, errors, onToggle, 
             onRemove();
             return;
         }
-        Alert.alert('Remover prato?', `“${name}” sai do cardápio.`, [
+        showDialog('Remover prato?', `“${name}” sai do cardápio.`, [
             { text: 'Voltar', style: 'cancel' },
             { text: 'Remover', style: 'destructive', onPress: onRemove },
-        ]);
+        ], 'trash-outline');
     };
 
     return (

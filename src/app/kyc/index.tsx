@@ -1,3 +1,4 @@
+import { showDialog } from '@/shared/lib/dialog';
 import { useUserProfile } from '@/context/UserProfileContext';
 import { getEventCreationReturnPath } from '@/features/create-event/model/payoutReturn';
 import { supabase } from '@/shared/lib/supabase';
@@ -10,7 +11,6 @@ import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useState } from 'react';
 import {
     ActivityIndicator,
-    Alert,
     Animated,
     Linking,
     Image,
@@ -87,10 +87,10 @@ export default function KycVerificationScreen() {
     };
 
     const askForCamera = (reason: string) => {
-        Alert.alert('Câmera sem permissão', `Autorize o uso da câmera nos ajustes do aparelho para ${reason}.`, [
+        showDialog('Câmera sem permissão', `Autorize o uso da câmera nos ajustes do aparelho para ${reason}.`, [
             { text: 'Agora não', style: 'cancel' },
             { text: 'Abrir ajustes', onPress: () => void Linking.openSettings() },
-        ]);
+        ], 'camera-outline');
     };
 
     const pickDocument = async () => {

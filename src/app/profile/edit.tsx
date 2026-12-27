@@ -1,3 +1,4 @@
+import { showDialog } from '@/shared/lib/dialog';
 import { KeyboardAwareScrollView } from '@/components/ui/KeyboardAwareScrollView';
 import { AppIcon } from '@/components/ui/icon';
 import { BrandHeader, BrandSheet, BrandStackHeader, WellcomeButton, WellcomeField } from '@/components/ui/wellcome';
@@ -14,9 +15,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
 import {
     ActivityIndicator,
-    Alert,
     BackHandler,
-    Platform,
     StyleSheet,
     Text,
     TextInput,
@@ -88,11 +87,11 @@ export default function EditProfileScreen() {
 
     /** Returns true when it asked first, which also tells Android not to go back yet. */
     const confirmDiscard = () => {
-        if (!dirty || Platform.OS === 'web') return false;
-        Alert.alert('Sair sem salvar?', 'As mudanças no seu perfil serão perdidas.', [
+        if (!dirty) return false;
+        showDialog('Sair sem salvar?', 'As mudanças no seu perfil serão perdidas.', [
             { text: 'Continuar editando', style: 'cancel' },
             { text: 'Sair sem salvar', style: 'destructive', onPress: close },
-        ]);
+        ], 'pencil-outline');
         return true;
     };
 

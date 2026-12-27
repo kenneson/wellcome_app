@@ -1,3 +1,4 @@
+import { showDialog } from '@/shared/lib/dialog';
 import { EventPublishedModal } from '@/components/ui/EventPublishedModal';
 import { AppIcon } from '@/components/ui/icon';
 import { SelectionCard } from '@/components/ui/SelectionCard';
@@ -23,7 +24,7 @@ import { formatPrice } from '@/utils/formatters';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
-import { Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 type PublishedEvent = { id: string; title: string; date: Date | null; city: string };
 
@@ -77,10 +78,10 @@ export default function EventCreateReview() {
             const apiError = error as EventDraftApiError;
             if (apiError.code === 'HOST_PAYOUT_SETUP_REQUIRED') {
                 const missingPix = !!apiError.fieldErrors?.pixKey;
-                Alert.alert('Configure o recebimento', apiError.message, [
+                showDialog('Configure o recebimento', apiError.message, [
                     { text: 'Agora não', style: 'cancel' },
                     { text: missingPix ? 'Cadastrar Pix' : 'Verificar identidade', onPress: () => openPayoutSetup(missingPix ? '/profile/pix-key' : '/kyc') },
-                ]);
+                ], 'wallet-outline');
             } else {
                 if (apiError.code === 'INVALID_EVENT') goToFirstError(apiError.fieldErrors ?? {});
                 notify.error('Não foi possível publicar', friendlyErrorMessage(apiError, 'Tente novamente em instantes.'));
