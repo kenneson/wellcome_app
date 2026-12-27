@@ -4,7 +4,7 @@ import { eventService } from '@/services/api/EventService';
 import { BrandHeader, BrandSheet, HeaderIconButton } from '@/components/ui/wellcome';
 import { useUnreadNotifications } from '@/hooks/useUnreadNotifications';
 import { BorderRadius, Elevation, Palette, Spacing } from '@/shared/constants/theme';
-import { getEventStart, isEventRegistrationClosed } from '@/shared/lib/eventAvailability';
+import { getEventStart, hasEventStarted, isEventRegistrationClosed } from '@/shared/lib/eventAvailability';
 import { DEFAULT_PLACEHOLDER_IMAGE } from '@/shared/lib/styles';
 import { supabase } from '@/shared/lib/supabase';
 import { formatCurrency, formatPrice } from '@/utils/formatters';
@@ -176,7 +176,10 @@ export default function HostEventsScreen() {
                 return {
                     ...rawEvent,
                     active_registration_count: registrations.filter((item) => activeStatuses.has(item.status)).length,
-                    pending_registration_count: registrations.filter((item) => item.status === 'PENDING').length,
+                    // Only what the host can still answer.
+                    pending_registration_count: hasEventStarted(rawEvent)
+                        ? 0
+                        : registrations.filter((item) => item.status === 'PENDING').length,
                     approved_registration_count: registrations.filter((item) => item.status === 'APPROVED').length,
                 };
             });
@@ -568,7 +571,7 @@ function EventCard({ event, onOpen, onEdit, onRegistrations, onDelete }: EventCa
     const capacity = Math.max(Number(event.max_guests) || 0, 0);
     const occupied = Math.min(event.approved_registration_count, capacity || event.approved_registration_count);
     const progress = capacity > 0 ? Math.min(occupied / capacity, 1) : 0;
-    const needsLocationReview = !event.city || !event.state;
+    const needsLocationReview = !isPast && (!event.city || !event.state);
 
     return (
         <View style={styles.eventCard}>

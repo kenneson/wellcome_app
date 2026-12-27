@@ -166,15 +166,6 @@ export default function ProfileScreen() {
                             </TouchableOpacity>
                         ))}
                     </View>
-
-                    <TouchableOpacity
-                        style={styles.settingsLink}
-                        onPress={() => router.push('/profile/settings' as any)}
-                        accessibilityRole="button"
-                    >
-                        <Ionicons name="settings-outline" size={18} color={Palette.inkSoft} />
-                        <Text style={styles.settingsLinkText}>Configurações, termos e conta</Text>
-                    </TouchableOpacity>
                 </ScrollView>
             </BrandSheet>
         </View>
@@ -246,7 +237,6 @@ const styles = StyleSheet.create({
     },
     content: {
         padding: Spacing.xl,
-        paddingBottom: Spacing.xxxl * 2,
         gap: Spacing.md,
     },
     bio: {
@@ -357,17 +347,5 @@ const styles = StyleSheet.create({
     rowSubtitle: {
         fontSize: 12,
         color: Palette.muted,
-    },
-    settingsLink: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: Spacing.sm,
-        minHeight: 48,
-    },
-    settingsLinkText: {
-        fontSize: 14,
-        fontWeight: '700',
-        color: Palette.inkSoft,
     },
 });

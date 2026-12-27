@@ -1,6 +1,7 @@
 import { EventCreationState } from '@/entities/event/model/types';
 import { defaultEventCreationState } from '../useCreateEvent';
 import {
+    describeDescriptionLength,
     describePending,
     firstInvalidStep,
     isPristineEvent,
@@ -98,6 +99,21 @@ describe('event creation validation', () => {
 
     it('routes menu errors back to the second step', () => {
         expect(firstInvalidStep({ 'dishes.0.name': 'Informe o prato' })).toBe(1);
+    });
+});
+
+describe('description length', () => {
+    it('counts down to the minimum and then up to the maximum', () => {
+        expect(describeDescriptionLength('')).toBe('mínimo de 30 caracteres');
+        expect(describeDescriptionLength('a'.repeat(21) + '   ')).toBe('faltam 9 caracteres');
+        expect(describeDescriptionLength('a'.repeat(29))).toBe('falta 1 caractere');
+        expect(describeDescriptionLength('a'.repeat(30))).toBe('30/1500');
+    });
+
+    it('tells next to the button how much is missing when it is the only problem', () => {
+        const event = validEvent();
+        event.details.description = 'a'.repeat(21);
+        expect(describePending(validateEventStep(event, 0))).toBe('Escreva um pouco mais: faltam 9 caracteres');
     });
 });
 
