@@ -2,44 +2,36 @@ import { SelectionSection } from '@/components/ui/SelectionSection';
 import { LocationAutocomplete } from '@/components/ui/LocationAutocomplete';
 import { VenueTypeSelector } from '@/components/ui/VenueTypeSelector';
 import { LocationMap } from '@/components/ui/LocationMap';
-import { validateVenue } from '@/features/create-event/model/eventCreationValidation';
+import { CuisinePicker } from '@/components/ui/CuisinePicker';
+import { GuestStepper } from '@/components/ui/GuestStepper';
+import { EVENT_TYPES, VIBES } from '@/entities/event/model/options';
+import { MIN_DESCRIPTION, validateVenue } from '@/features/create-event/model/eventCreationValidation';
+import { endAt, moveStart } from '@/features/create-event/model/schedule';
+import { useReducedMotion } from '@/shared/hooks/useReducedMotion';
 import { eventService } from '@/services/api/EventService';
 import { EventCreationProvider, useEventCreation } from '@/shared/context/EventCreationContext';
-import { INVALID_EVENT_PRICE_MESSAGE, isValidEventPrice, parseEventPrice } from '@/shared/config/payments';
+import { formatEventPriceInput, INVALID_EVENT_PRICE_MESSAGE, isValidEventPrice, parseEventPrice } from '@/shared/config/payments';
 import { AppIcon as Ionicons } from '@/components/ui/icon';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { KeyboardAwareScrollView } from '@/components/ui/KeyboardAwareScrollView';
-import { BrandSheet, BrandStackHeader } from '@/components/ui/wellcome';
+import { BrandSheet, BrandStackHeader, WellcomeBottomBar, WellcomeButton, WellcomeDatePickerSheet } from '@/components/ui/wellcome';
 import { BorderRadius, Palette, Spacing } from '@/shared/constants/theme';
 import { friendlyErrorMessage } from '@/shared/lib/errorMessages';
 import { InlineNotice } from '@/components/ui/InlineNotice';
 import { LoadErrorState } from '@/components/ui/LoadErrorState';
 import { notify } from '@/shared/lib/notify';
 
-// Reusing constants from create flow (ideally should be shared)
-const EVENT_TYPES = [
-    'Café da manhã', 'Brunch', 'Almoço', 'Lanche', 'Jantar', 'Degustação', 'Pic-nic', 'Coquetel', 'Outro'
-] as const;
+type PickerKind = 'date' | 'start' | 'end';
 
-const CUISINE_TYPES = [
-    'Africana', 'Alemã', 'Asiática', 'Árabe', 'Argentina', 'Baiana', 'Brasileira', 'Carnes',
-    'Café colonial', 'Chinesa', 'Colombiana', 'Contemporânea', 'Coreana', 'Crepes', 'Doces e bolos',
-    'Espanhola', 'Francesa', 'Frutos do mar', 'Gaúcha', 'Grega', 'Hamburguer', 'Indiana',
-    'Italiana', 'Japonesa', 'Lanches', 'Mexicana', 'Mineira', 'Mediterrânea', 'Nordestina',
-    'Pasteis', 'Peruana', 'Pizza', 'Portuguesa', 'Sopas e Caldos', 'Tailandesa', 'Variada',
-    'Vegana', 'Vegetariana'
-] as const;
-
-const VIBES = [
-    'Família', 'Networking', 'Espiritual', 'Casual', 'Romântico', 'Festa', 'Jantar a dois', 'Negócios'
-] as const;
+const PICKER_TITLES: Record<PickerKind, string> = { date: 'Data do evento', start: 'Horário de início', end: 'Horário de término' };
 
 function EditEventForm() {
     const { id } = useLocalSearchParams();
     const router = useRouter();
+    const reducedMotion = useReducedMotion();
     const {
         data,
         loadEvent,
@@ -54,8 +46,8 @@ function EditEventForm() {
     const [loadFailed, setLoadFailed] = useState(false);
     const [saving, setSaving] = useState(false);
     const [formError, setFormError] = useState<string | null>(null);
-    const [showDatePicker, setShowDatePicker] = useState(false);
-    const [showTimePicker, setShowTimePicker] = useState(false);
+    const [activePicker, setActivePicker] = useState<PickerKind | null>(null);
+    const [pickerValue, setPickerValue] = useState(new Date());
     const [showLocationSearch, setShowLocationSearch] = useState(false);
     const loadEventRef = useRef(loadEvent);
     // eslint-disable-next-line react-hooks/refs -- keeps the latest loader without refetching on every render
@@ -82,10 +74,13 @@ function EditEventForm() {
     async function handleSave() {
         const missing = [
             !data.details.title.trim() && 'Informe o título do evento.',
+            data.details.description.trim().length < MIN_DESCRIPTION && `A descrição precisa ter pelo menos ${MIN_DESCRIPTION} caracteres.`,
             !data.details.date && 'Escolha a data do evento.',
+            !Number(data.details.maxGuests) && 'Informe quantas pessoas você vai receber.',
+            data.cuisineTypes.length === 0 && 'Escolha pelo menos uma culinária.',
             (!data.location.address || !data.location.city || !data.location.state) && 'Busque o endereço completo do evento.',
             (data.location.latitude === null || data.location.longitude === null || !data.location.confirmed) && 'Confirme o ponto no mapa.',
-            !data.details.pricePerGuest.trim() && 'Informe o preço. Para um evento gratuito, use 0,00.',
+            !data.details.pricePerGuest.trim() && 'Informe o valor. Para um evento gratuito, use 0,00.',
         ].find(Boolean);
         if (missing) {
             setFormError(missing);
@@ -118,35 +113,23 @@ function EditEventForm() {
         }
     }
 
-    const onDateChange = (event: any, selectedDate?: Date) => {
-        setShowDatePicker(false);
-        if (selectedDate && data.details.date) {
-            const currentDate = data.details.date;
-            const duration = data.details.endTime && data.details.endTime > currentDate
-                ? data.details.endTime.getTime() - currentDate.getTime()
-                : 4 * 60 * 60 * 1000;
-            const newDate = new Date(selectedDate);
-            newDate.setHours(currentDate.getHours());
-            newDate.setMinutes(currentDate.getMinutes());
-            updateDetails({ date: newDate, endTime: new Date(newDate.getTime() + duration) });
-        } else if (selectedDate) {
-            updateDetails({ date: selectedDate, endTime: new Date(selectedDate.getTime() + 4 * 60 * 60 * 1000) });
-        }
+    const { date, endTime } = data.details;
+
+    const openPicker = (kind: PickerKind) => {
+        setPickerValue((kind === 'end' ? endTime : date) ?? new Date());
+        setActivePicker(kind);
     };
 
-    const onTimeChange = (event: any, selectedDate?: Date) => {
-        setShowTimePicker(false);
-        if (selectedDate && data.details.date) {
-            const currentDate = data.details.date;
-            const duration = data.details.endTime && data.details.endTime > currentDate
-                ? data.details.endTime.getTime() - currentDate.getTime()
-                : 4 * 60 * 60 * 1000;
-            const newTime = new Date(selectedDate);
-            const nextStart = new Date(currentDate);
-            nextStart.setHours(newTime.getHours());
-            nextStart.setMinutes(newTime.getMinutes());
-            updateDetails({ date: nextStart, endTime: new Date(nextStart.getTime() + duration) });
+    const applyPicker = (kind: PickerKind, selected: Date) => {
+        const start = new Date(kind === 'date' ? selected : date ?? selected);
+        if (kind === 'end') {
+            updateDetails({ endTime: endAt(start, selected.getHours(), selected.getMinutes()) });
+        } else {
+            const time = kind === 'start' ? selected : date;
+            if (time) start.setHours(time.getHours(), time.getMinutes(), 0, 0);
+            updateDetails(moveStart(data.details, start));
         }
+        setActivePicker(null);
     };
 
     if (loading) {
@@ -180,25 +163,8 @@ function EditEventForm() {
                 title="Editar evento"
                 backIcon="close"
                 onBack={() => router.back()}
-                actions={(
-                    <TouchableOpacity
-                        onPress={handleSave}
-                        disabled={saving}
-                        style={[styles.saveButton, saving && styles.saveButtonDisabled]}
-                        accessibilityRole="button"
-                        accessibilityLabel="Salvar alterações"
-                        accessibilityState={{ disabled: saving, busy: saving }}
-                    >
-                        {saving && <ActivityIndicator size="small" color={Palette.orangeDeep} />}
-                        <Text style={styles.saveButtonText}>
-                            {saving ? 'Salvando...' : 'Salvar'}
-                        </Text>
-                    </TouchableOpacity>
-                )}
             />
             <BrandSheet>
-            {formError ? <View style={styles.formError}><InlineNotice message={formError} /></View> : null}
-
             <KeyboardAwareScrollView
                 enableOnAndroid={true}
                 extraScrollHeight={40}
@@ -238,58 +204,20 @@ function EditEventForm() {
                 </View>
 
                 {/* Date & Time */}
+                <View style={styles.inputGroup}>
+                    <Text style={styles.label}>Data</Text>
+                    <PickerButton icon="calendar-outline" name="Data do evento" value={date?.toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' })} onPress={() => openPicker('date')} />
+                </View>
                 <View style={styles.row}>
                     <View style={[styles.inputGroup, styles.flex]}>
-                        <Text style={styles.label}>Data</Text>
-                        <TouchableOpacity
-                            style={styles.dateButton}
-                            onPress={() => setShowDatePicker(true)}
-                            accessibilityRole="button"
-                            accessibilityLabel="Data do evento"
-                        >
-                            <Ionicons name="calendar-outline" size={18} color={Palette.orangeDeep} />
-                            <Text style={styles.dateText}>{data.details.date ? data.details.date.toLocaleDateString('pt-BR') : 'Selecionar'}</Text>
-                        </TouchableOpacity>
+                        <Text style={styles.label}>Início</Text>
+                        <PickerButton icon="time-outline" name="Horário de início" value={formatTime(date)} onPress={() => openPicker('start')} />
                     </View>
                     <View style={[styles.inputGroup, styles.flex]}>
-                        <Text style={styles.label}>Horário</Text>
-                        <TouchableOpacity
-                            style={styles.dateButton}
-                            onPress={() => setShowTimePicker(true)}
-                            accessibilityRole="button"
-                            accessibilityLabel="Horário do evento"
-                        >
-                            <Ionicons name="time-outline" size={18} color={Palette.orangeDeep} />
-                            <Text style={styles.dateText}>{data.details.date ? data.details.date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : 'Selecionar'}</Text>
-                        </TouchableOpacity>
+                        <Text style={styles.label}>Término</Text>
+                        <PickerButton icon="time-outline" name="Horário de término" value={formatTime(endTime)} onPress={() => openPicker('end')} />
                     </View>
                 </View>
-
-                {showDatePicker && (
-                    <DateTimePicker
-                        value={data.details.date || new Date()}
-                        mode="date"
-                        display={Platform.OS === 'ios' ? 'inline' : 'default'}
-                        themeVariant="light"
-                        textColor={Palette.ink}
-                        accentColor={Palette.orangeDeep}
-                        onChange={onDateChange}
-                        minimumDate={new Date()}
-                        style={Platform.OS === 'ios' ? { height: 320, width: '100%' } : undefined}
-                    />
-                )}
-                {showTimePicker && (
-                    <DateTimePicker
-                        value={data.details.date || new Date()}
-                        mode="time"
-                        display={Platform.OS === 'ios' ? 'spinner' : 'default'}
-                        themeVariant="light"
-                        textColor={Palette.ink}
-                        accentColor={Palette.orangeDeep}
-                        onChange={onTimeChange}
-                        style={Platform.OS === 'ios' ? { height: 200, width: '100%' } : undefined}
-                    />
-                )}
 
                 {/* Location */}
                 <View style={styles.inputGroup}>
@@ -309,7 +237,7 @@ function EditEventForm() {
                             <Text style={data.location.address ? styles.locationText : styles.locationPlaceholder} numberOfLines={2}>
                                 {data.location.address || 'Buscar endereço completo'}
                             </Text>
-                            {!!data.location.city && <Text style={styles.locationCity}>{data.location.city} - {data.location.state}</Text>}
+                            {!!data.location.city && !data.location.address.includes(data.location.city) && <Text style={styles.locationCity}>{data.location.city} - {data.location.state}</Text>}
                         </View>
                         <Ionicons name="chevron-forward" size={18} color={Palette.muted} />
                     </TouchableOpacity>
@@ -327,64 +255,69 @@ function EditEventForm() {
                 )}
 
                 {/* Guests & Price */}
-                <View style={styles.row}>
-                    <View style={[styles.inputGroup, styles.flex]}>
-                        <Text style={styles.label}>Máx. convidados</Text>
-                        <TextInput
-                            style={styles.input}
-                            value={data.details.maxGuests}
-                            onChangeText={(text) => updateDetails({ maxGuests: text })}
-                            accessibilityLabel="Máximo de convidados"
-                            keyboardType="numeric"
-                        />
-                    </View>
-                    <View style={[styles.inputGroup, styles.flex]}>
-                        <Text style={styles.label}>Preço (R$)</Text>
-                        <TextInput
-                            style={styles.input}
-                            value={data.details.pricePerGuest}
-                            onChangeText={(text) => updateDetails({ pricePerGuest: text })}
-                            accessibilityLabel="Preço por pessoa em reais"
-                            keyboardType="numeric"
-                            placeholder="0,00"
-                            placeholderTextColor={Palette.placeholder}
-                        />
-                    </View>
+                <View style={styles.inputGroup}>
+                    <Text style={styles.label}>Vagas</Text>
+                    <GuestStepper value={data.details.maxGuests} onChange={(maxGuests) => updateDetails({ maxGuests })} />
+                </View>
+                <View style={styles.inputGroup}>
+                    <Text style={styles.label}>Valor por pessoa (R$)</Text>
+                    <TextInput
+                        style={styles.input}
+                        value={data.details.pricePerGuest}
+                        onChangeText={(text) => updateDetails({ pricePerGuest: formatEventPriceInput(text) })}
+                        accessibilityLabel="Valor por pessoa em reais"
+                        keyboardType="number-pad"
+                        placeholder="0,00"
+                        placeholderTextColor={Palette.placeholder}
+                    />
+                    <Text style={styles.help}>Para um evento gratuito, use 0,00.</Text>
                 </View>
 
-                <View style={styles.divider} />
+                <View style={styles.section}>
+                    <SelectionSection title="Tipo de evento" items={EVENT_TYPES} selectedItems={data.eventType} onSelect={setEventType} variant="grid" />
+                </View>
 
-                {/* Categories */}
-                <SelectionSection
-                    title="Tipo de evento"
-                    items={EVENT_TYPES}
-                    selectedItems={data.eventType}
-                    onSelect={setEventType}
-                />
+                <View style={styles.section}>
+                    <Text style={styles.sectionHeader}>Culinária</Text>
+                    <CuisinePicker selected={data.cuisineTypes} onToggle={toggleCuisineType} />
+                </View>
 
-                <View style={styles.divider} />
-
-                <SelectionSection
-                    title="Culinária"
-                    items={CUISINE_TYPES}
-                    selectedItems={data.cuisineTypes}
-                    onSelect={toggleCuisineType}
-                    isMultiSelect
-                />
-
-                <View style={styles.divider} />
-
-                <SelectionSection
-                    title="Vibe"
-                    items={VIBES}
-                    selectedItems={data.vibe || []}
-                    onSelect={toggleVibe}
-                    isMultiSelect
-                />
-
-                <View style={styles.bottomSpacer} />
+                <View style={styles.section}>
+                    <SelectionSection title="Clima do evento" items={VIBES} selectedItems={data.vibe || []} onSelect={toggleVibe} isMultiSelect variant="pill" />
+                </View>
             </KeyboardAwareScrollView>
             </BrandSheet>
+
+            <WellcomeBottomBar>
+                <InlineNotice message={formError} />
+                <WellcomeButton label={saving ? 'Salvando...' : 'Salvar alterações'} loading={saving} onPress={() => void handleSave()} />
+            </WellcomeBottomBar>
+
+            {Platform.OS === 'ios' && activePicker ? (
+                <WellcomeDatePickerSheet
+                    visible
+                    title={PICKER_TITLES[activePicker]}
+                    value={pickerValue}
+                    mode={activePicker === 'date' ? 'date' : 'time'}
+                    minimumDate={activePicker === 'date' ? new Date() : undefined}
+                    reducedMotion={reducedMotion}
+                    onChange={setPickerValue}
+                    onCancel={() => setActivePicker(null)}
+                    onConfirm={() => applyPicker(activePicker, pickerValue)}
+                />
+            ) : null}
+            {Platform.OS === 'android' && activePicker ? (
+                <DateTimePicker
+                    value={pickerValue}
+                    mode={activePicker === 'date' ? 'date' : 'time'}
+                    is24Hour
+                    minimumDate={activePicker === 'date' ? new Date() : undefined}
+                    onChange={(event, value) => {
+                        if (event.type === 'dismissed' || !value) setActivePicker(null);
+                        else applyPicker(activePicker, value);
+                    }}
+                />
+            ) : null}
 
             <LocationAutocomplete
                 value={data.location.address}
@@ -405,6 +338,19 @@ function EditEventForm() {
     );
 }
 
+function PickerButton({ icon, name, value, onPress }: { icon: string; name: string; value?: string; onPress: () => void }) {
+    return (
+        <TouchableOpacity style={styles.dateButton} onPress={onPress} accessibilityRole="button" accessibilityLabel={`${name}: ${value ?? 'não escolhido'}`}>
+            <Ionicons name={icon} size={18} color={Palette.orangeDeep} />
+            <Text style={styles.dateText}>{value ?? 'Escolher'}</Text>
+        </TouchableOpacity>
+    );
+}
+
+function formatTime(value: Date | null) {
+    return value?.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+}
+
 export default function EditEventScreen() {
     return (
         <EventCreationProvider>
@@ -414,7 +360,6 @@ export default function EditEventScreen() {
 }
 
 const styles = StyleSheet.create({
-    formError: { paddingHorizontal: Spacing.xl, paddingTop: Spacing.xl },
     container: {
         flex: 1,
         backgroundColor: Palette.paper,
@@ -427,23 +372,6 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
         alignItems: 'center',
     },
-    saveButton: {
-        minHeight: 44,
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 6,
-        paddingHorizontal: Spacing.lg,
-        borderRadius: BorderRadius.full,
-        backgroundColor: Palette.surface,
-    },
-    saveButtonDisabled: {
-        opacity: 0.7,
-    },
-    saveButtonText: {
-        fontSize: 14,
-        fontWeight: '800',
-        color: Palette.orangeDeep,
-    },
     content: {
         padding: Spacing.xl,
     },
@@ -452,6 +380,15 @@ const styles = StyleSheet.create({
         fontWeight: '800',
         marginBottom: Spacing.lg,
         color: Palette.ink,
+    },
+    section: {
+        marginTop: Spacing.lg,
+        marginBottom: Spacing.lg,
+    },
+    help: {
+        marginTop: Spacing.sm,
+        fontSize: 13,
+        color: Palette.muted,
     },
     inputGroup: {
         marginBottom: Spacing.lg,
@@ -528,13 +465,5 @@ const styles = StyleSheet.create({
         color: Palette.muted,
         fontSize: 12,
         marginTop: 3,
-    },
-    divider: {
-        height: 1,
-        backgroundColor: Palette.line,
-        marginVertical: Spacing.xxl,
-    },
-    bottomSpacer: {
-        height: 40,
     },
 });

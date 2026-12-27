@@ -7,9 +7,10 @@ interface SelectionPillProps {
     label: string;
     selected: boolean;
     onPress: () => void;
+    disabled?: boolean;
 }
 
-export function SelectionPill({ label, selected, onPress }: SelectionPillProps) {
+export function SelectionPill({ label, selected, onPress, disabled = false }: SelectionPillProps) {
     const scale = useSharedValue(1);
 
     const animatedStyle = useAnimatedStyle(() => ({
@@ -27,14 +28,15 @@ export function SelectionPill({ label, selected, onPress }: SelectionPillProps) 
     return (
         <Pressable
             onPress={onPress}
+            disabled={disabled}
             onPressIn={handlePressIn}
             onPressOut={handlePressOut}
             accessibilityRole="checkbox"
             accessibilityLabel={label}
-            accessibilityState={{ checked: selected }}
+            accessibilityState={{ checked: selected, disabled }}
         >
             <Animated.View style={animatedStyle}>
-                <View style={[styles.pill, selected && styles.pillSelected]}>
+                <View style={[styles.pill, selected && styles.pillSelected, disabled && styles.pillDisabled]}>
                     <Text style={[styles.text, selected && styles.textSelected]}>
                         {label}
                     </Text>
@@ -57,6 +59,9 @@ const styles = StyleSheet.create({
     pillSelected: {
         borderColor: Palette.orangeDeep,
         backgroundColor: Palette.orangeSoft,
+    },
+    pillDisabled: {
+        opacity: 0.45,
     },
     text: {
         fontSize: 13,

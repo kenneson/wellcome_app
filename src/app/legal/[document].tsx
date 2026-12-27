@@ -18,7 +18,7 @@ export default function LegalDocumentScreen() {
 
     return (
         <View style={styles.screen}>
-            <BrandStackHeader eyebrow="LEGAL" title={toSentenceCase(content.eyebrow)} onBack={() => router.back()} />
+            <BrandStackHeader eyebrow="LEGAL" title={toSentenceCase(content.eyebrow).replace('wellcome', 'Wellcome')} onBack={() => router.back()} />
 
             <BrandSheet>
                 <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>

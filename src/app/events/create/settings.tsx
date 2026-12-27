@@ -1,104 +1,88 @@
-import { formatPrice } from '@/utils/formatters';
-import { CreateEventHeader } from '@/components/ui/CreateEventHeader';
 import { EventPublishedModal } from '@/components/ui/EventPublishedModal';
-import { BrandSheet, WellcomeBottomBar, WellcomeButton } from '@/components/ui/wellcome';
-import { KeyboardAwareScrollView } from '@/components/ui/KeyboardAwareScrollView';
+import { AppIcon } from '@/components/ui/icon';
 import { SelectionCard } from '@/components/ui/SelectionCard';
-import { WizardProgress } from '@/components/ui/WizardProgress';
+import { WellcomeButton } from '@/components/ui/wellcome';
+import { DISH_CATEGORIES } from '@/entities/event/model/options';
 import { findVenue } from '@/entities/event/model/venue';
-import { firstInvalidStep, validateCompleteEvent } from '@/features/create-event/model/eventCreationValidation';
+import { EventCreationFieldErrors, firstInvalidStep, validateCompleteEvent, validateEventStep } from '@/features/create-event/model/eventCreationValidation';
 import { EVENT_CREATION_RETURN_ROUTE } from '@/features/create-event/model/payoutReturn';
+import { describeDuration } from '@/features/create-event/model/schedule';
+import { useWizardStep, WIZARD_ROUTES } from '@/features/create-event/model/useWizardStep';
+import { GuestQuestions } from '@/features/create-event/ui/GuestQuestions';
+import { PayoutSetupCard } from '@/features/create-event/ui/PayoutSetupCard';
+import { StepSection } from '@/features/create-event/ui/StepSection';
+import { WizardStep } from '@/features/create-event/ui/WizardStep';
+import { shareEvent } from '@/features/events/shareEvent';
 import { EventDraftApiError } from '@/services/api/EventDraftService';
 import { parseEventPrice } from '@/shared/config/payments';
-import { useEventCreation } from '@/shared/context/EventCreationContext';
-import { BorderRadius, Palette, Spacing } from '@/shared/constants/theme';
-import { AppIcon as Ionicons } from '@/components/ui/icon';
-import { Image } from 'expo-image';
-import { useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
-import { Alert, StyleSheet, Switch, Text, TextInput, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import { Palette, Spacing } from '@/shared/constants/theme';
 import { friendlyErrorMessage } from '@/shared/lib/errorMessages';
 import { goHome } from '@/shared/lib/navigation';
 import { notify } from '@/shared/lib/notify';
+import { formatPrice } from '@/utils/formatters';
+import { Image } from 'expo-image';
+import { useRouter } from 'expo-router';
+import React, { useState } from 'react';
+import { Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
-const STEP_ROUTES = ['/events/create', '/events/create/menu', '/events/create/location', '/events/create/details'] as const;
+type PublishedEvent = { id: string; title: string; date: Date | null; city: string };
 
 export default function EventCreateReview() {
     const router = useRouter();
-    const { width } = useWindowDimensions();
-    const horizontalPadding = width < 375 ? 16 : width >= 414 ? 24 : 20;
-    const creation = useEventCreation();
-    const { setCurrentStep } = creation;
+    const wizard = useWizardStep(4);
+    const { creation } = wizard;
+    const { details, location, dishes, eventType, cuisineTypes, isServedInSequence } = creation.data;
     const [submitting, setSubmitting] = useState(false);
-    const [newQuestion, setNewQuestion] = useState('');
-    const [isRequired, setIsRequired] = useState(false);
-    const [errors, setErrors] = useState<Record<string, string>>({});
-    const [publishedEvent, setPublishedEvent] = useState<{ id: string; title: string } | null>(null);
+    const [question, setQuestion] = useState('');
+    const [publishedEvent, setPublishedEvent] = useState<PublishedEvent | null>(null);
 
-    useEffect(() => setCurrentStep(4), [setCurrentStep]);
+    const price = parseEventPrice(details.pricePerGuest);
+    const isPaid = price > 0;
+    const missing = [0, 1, 2, 3].map((step) => Object.keys(validateEventStep(creation.data, step)).length);
 
-    const addQuestion = () => {
-        const question = newQuestion.trim();
-        if (question.length < 5 || creation.data.details.questions.length >= 5) return;
-        creation.addQuestion({ question, questionType: 'TEXT', required: isRequired, options: [] });
-        setNewQuestion('');
-        setIsRequired(false);
-    };
+    /** Opens the step on top of the review, so saving comes straight back here. */
+    const editStep = (step: number, check = missing[step] > 0) => router.push({
+        pathname: WIZARD_ROUTES[step],
+        params: { from: 'review', ...(check ? { check: '1' } : {}) },
+    });
 
-    const goToFirstError = (fieldErrors: Record<string, string>) => {
-        const step = firstInvalidStep(fieldErrors);
-        if (step < 4) router.dismissTo(STEP_ROUTES[step] as any);
+    const goToFirstError = (errors: EventCreationFieldErrors) => {
+        const step = firstInvalidStep(errors);
+        if (step < 4) editStep(step, true);
     };
 
     const openPayoutSetup = (path: '/profile/pix-key' | '/kyc') => {
-        router.push({
-            pathname: path,
-            params: {
-                returnTo: EVENT_CREATION_RETURN_ROUTE,
-                draftId: creation.draftId ?? '',
-            },
-        } as any);
-    };
-
-    const goToFeed = () => {
-        setPublishedEvent(null);
-        goHome();
-    };
-
-    const viewPublishedEvent = () => {
-        if (!publishedEvent) return;
-        const eventId = publishedEvent.id;
-        setPublishedEvent(null);
-        router.replace(`/events/${eventId}` as any);
+        router.push({ pathname: path, params: { returnTo: EVENT_CREATION_RETURN_ROUTE, draftId: creation.draftId ?? '' } });
     };
 
     const handlePublish = async () => {
         if (submitting) return;
+        if (question.trim()) {
+            notify.info('Você tem uma pergunta não adicionada', 'Toque em Adicionar para incluir ou apague o texto.');
+            return;
+        }
         const localErrors = validateCompleteEvent(creation.data);
-        setErrors(localErrors);
         if (Object.keys(localErrors).length > 0) {
             goToFirstError(localErrors);
-            notify.error('Falta completar o evento', Object.values(localErrors)[0]);
             return;
         }
 
         setSubmitting(true);
         try {
+            const { date } = details;
+            const { city } = location;
             const event = await creation.publishDraft();
-            setPublishedEvent({ id: event.id, title: event.title });
-        } catch (error: any) {
+            setPublishedEvent({ id: event.id, title: event.title, date, city });
+        } catch (error) {
             const apiError = error as EventDraftApiError;
-            setErrors(apiError.fieldErrors ?? {});
             if (apiError.code === 'HOST_PAYOUT_SETUP_REQUIRED') {
                 const missingPix = !!apiError.fieldErrors?.pixKey;
                 Alert.alert('Configure o recebimento', apiError.message, [
                     { text: 'Agora não', style: 'cancel' },
                     { text: missingPix ? 'Cadastrar Pix' : 'Verificar identidade', onPress: () => openPayoutSetup(missingPix ? '/profile/pix-key' : '/kyc') },
                 ]);
-            } else if (apiError.code === 'INVALID_EVENT') {
-                goToFirstError(apiError.fieldErrors ?? {});
-                notify.error('Falta completar o evento', apiError.message);
             } else {
+                if (apiError.code === 'INVALID_EVENT') goToFirstError(apiError.fieldErrors ?? {});
                 notify.error('Não foi possível publicar', friendlyErrorMessage(apiError, 'Tente novamente em instantes.'));
             }
         } finally {
@@ -106,467 +90,183 @@ export default function EventCreateReview() {
         }
     };
 
-    const eventDate = creation.data.details.date;
+    const viewPublishedEvent = () => {
+        if (!publishedEvent) return;
+        setPublishedEvent(null);
+        router.replace(`/events/${publishedEvent.id}`);
+    };
+
+    const venue = findVenue(location.venueType);
+    const cityLine = [location.city, location.state].filter(Boolean).join(' - ');
+
     return (
-        <View style={styles.screen}>
-            <CreateEventHeader title="Revisar evento" saveStatus={creation.saveStatus} />
-            <BrandSheet>
-                <KeyboardAwareScrollView contentContainerStyle={[styles.content, { paddingHorizontal: horizontalPadding }]} keyboardShouldPersistTaps="handled" style={styles.flex}>
-                    <WizardProgress currentStep={4} />
-                    <Text style={styles.title}>Tudo pronto?</Text>
-                    <Text style={styles.subtitle}>Confira como seu evento será apresentado antes de publicar.</Text>
-
-                    <View style={styles.previewCard}>
-                        {creation.data.details.coverImage && <Image source={{ uri: creation.data.details.coverImage }} style={styles.previewImage} contentFit="cover" />}
-                        <View style={styles.previewBody}>
-                            <Text style={styles.previewTitle}>{creation.data.details.title || 'Evento sem título'}</Text>
-                            <Text style={styles.previewDescription}>{creation.data.details.description}</Text>
-                            <SummaryRow icon="calendar-outline" text={eventDate ? eventDate.toLocaleString('pt-BR', { dateStyle: 'medium', timeStyle: 'short' }) : 'Data pendente'} />
-                            <SummaryRow icon="location-outline" text={[creation.data.location.city, creation.data.location.state].filter(Boolean).join(' - ') || 'Local pendente'} />
-                            <SummaryRow icon="restaurant-outline" text={`${creation.data.dishes.length} ${creation.data.dishes.length === 1 ? 'item no cardápio' : 'itens no cardápio'}`} />
-                            <SummaryRow icon="people-outline" text={`${creation.data.details.maxGuests || 0} vagas · ${formatPrice(parseEventPrice(creation.data.details.pricePerGuest))}${parseEventPrice(creation.data.details.pricePerGuest) > 0 ? ' por pessoa' : ''}`} />
-                        </View>
-                    </View>
-
-                    <ReviewSection title="Experiência" onEdit={() => router.dismissTo('/events/create')}>
-                        <ReviewLine label="Tipo" value={creation.data.eventType || 'Pendente'} />
-                        <ReviewLine label="Culinárias" value={creation.data.cuisineTypes.join(', ') || 'Pendentes'} />
-                    </ReviewSection>
-
-                    <ReviewSection title="Cardápio" onEdit={() => router.dismissTo('/events/create/menu')}>
-                        {creation.data.dishes.map((dish, index) => (
-                            <View key={dish.id} style={styles.dishRow}>
-                                <Text style={styles.dishName}>{index + 1}. {dish.name || 'Prato pendente'}</Text>
-                                <Text style={styles.dishMeta}>{dish.category.replace('_', ' ').toLocaleLowerCase('pt-BR')}{dish.description ? ` · ${dish.description}` : ''}</Text>
-                            </View>
-                        ))}
-                        <ReviewLine label="Serviço" value={creation.data.isServedInSequence ? 'Em sequência' : 'Livre'} />
-                    </ReviewSection>
-
-                    <ReviewSection title="Local" onEdit={() => router.dismissTo('/events/create/location')}>
-                        <ReviewLine label="Tipo de lugar" value={findVenue(creation.data.location.venueType)?.label ?? 'Pendente'} />
-                        <Text style={styles.addressText}>{creation.data.location.address || 'Endereço pendente'}</Text>
-                        <Text style={styles.addressMeta}>{[creation.data.location.city, creation.data.location.state].filter(Boolean).join(' - ') || 'Cidade pendente'}</Text>
-                        <View style={[styles.pinPill, creation.data.location.confirmed ? styles.pinPillOk : styles.pinPillPending]}>
-                            <Ionicons name={creation.data.location.confirmed ? 'checkmark-circle' : 'alert-circle'} size={14} color={creation.data.location.confirmed ? Palette.green : Palette.orangeDarker} />
-                            <Text style={[styles.pinText, { color: creation.data.location.confirmed ? Palette.green : Palette.orangeDarker }]}>{creation.data.location.confirmed ? 'PINO CONFIRMADO' : 'PINO PENDENTE'}</Text>
-                        </View>
-                    </ReviewSection>
-
-                    <ReviewSection title="Data e valor" onEdit={() => router.dismissTo('/events/create/details')}>
-                        <ReviewLine label="Início" value={eventDate ? eventDate.toLocaleString('pt-BR', { dateStyle: 'medium', timeStyle: 'short' }) : 'Pendente'} />
-                        <ReviewLine label="Término" value={creation.data.details.endTime ? creation.data.details.endTime.toLocaleString('pt-BR', { dateStyle: 'medium', timeStyle: 'short' }) : 'Pendente'} />
-                        <ReviewLine label="Inscrições até" value={creation.data.details.registrationDeadline ? creation.data.details.registrationDeadline.toLocaleString('pt-BR', { dateStyle: 'medium', timeStyle: 'short' }) : 'Até o início'} />
-                        <ReviewLine label="Vagas" value={creation.data.details.maxGuests || 'Pendente'} />
-                        <ReviewLine label="Valor por pessoa" value={formatPrice(parseEventPrice(creation.data.details.pricePerGuest))} />
-                    </ReviewSection>
-
-                    <Text style={[styles.sectionTitle, styles.accessTitle]}>Como as pessoas participam?</Text>
-                    <View style={styles.accessOptions}>
-                        <SelectionCard
-                            label="Inscrição imediata"
-                            description="Após o pagamento, a participação é confirmada automaticamente."
-                            selected={creation.data.details.accessType === 'OPEN'}
-                            onPress={() => creation.setAccessType('OPEN')}
-                        />
-                        <SelectionCard
-                            label="Requer minha aprovação"
-                            description="O convidado paga para reservar a vaga e você decide se aprova. Se recusar, o valor é devolvido por inteiro."
-                            selected={creation.data.details.accessType === 'OPEN_WITH_APPROVAL'}
-                            onPress={() => creation.setAccessType('OPEN_WITH_APPROVAL')}
-                        />
-                    </View>
-
-                    <View style={styles.questionsHeader}>
-                        <View style={styles.flex}>
-                            <Text style={styles.sectionTitle}>Perguntas aos convidados</Text>
-                            <Text style={styles.sectionSubtitle}>Opcional, até cinco perguntas.</Text>
-                        </View>
-                        <Text style={styles.counter}>{creation.data.details.questions.length}/5</Text>
-                    </View>
-
-                    {creation.data.details.questions.map((question, index) => (
-                        <View key={`${question.question}-${index}`} style={styles.questionCard}>
-                            <View style={styles.flex}>
-                                <Text style={styles.questionText}>{question.question}</Text>
-                                <Text style={styles.questionMeta}>{question.required ? 'Obrigatória' : 'Opcional'}</Text>
-                            </View>
-                            <TouchableOpacity style={styles.iconButton} onPress={() => creation.removeQuestion(index)} accessibilityRole="button" accessibilityLabel="Remover pergunta">
-                                <Ionicons name="trash-outline" size={20} color={Palette.danger} />
-                            </TouchableOpacity>
-                        </View>
-                    ))}
-
-                    <View style={styles.composer}>
-                        <TextInput
-                            style={styles.input}
-                            placeholder="Ex: Você possui alguma alergia?"
-                            placeholderTextColor={Palette.placeholder}
-                            value={newQuestion}
-                            maxLength={180}
-                            onChangeText={setNewQuestion}
-                        />
-                        <View style={styles.composerFooter}>
-                            <View style={styles.switchRow}>
-                                <Switch value={isRequired} onValueChange={setIsRequired} trackColor={{ false: Palette.track, true: Palette.orangeDeep }} />
-                                <Text style={styles.switchLabel}>Obrigatória</Text>
-                            </View>
-                            <TouchableOpacity
-                                style={[styles.addButton, newQuestion.trim().length < 5 && styles.addButtonDisabled]}
-                                disabled={newQuestion.trim().length < 5}
-                                onPress={addQuestion}
-                                accessibilityRole="button"
-                                accessibilityState={{ disabled: newQuestion.trim().length < 5 }}
-                            >
-                                <Text style={styles.addButtonText}>Adicionar</Text>
-                            </TouchableOpacity>
-                        </View>
-                    </View>
-
-                    {!!Object.keys(errors).length && (
-                        <TouchableOpacity style={styles.errorCard} onPress={() => goToFirstError(errors)} accessibilityRole="button">
-                            <Ionicons name="alert-circle" size={20} color={Palette.danger} />
-                            <View style={styles.flex}>
-                                <Text style={styles.errorTitle}>Há {Object.keys(errors).length} pendência(s) para revisar</Text>
-                                <Text style={styles.errorBody}>Toque para voltar ao primeiro campo.</Text>
-                            </View>
-                        </TouchableOpacity>
-                    )}
-                </KeyboardAwareScrollView>
-            </BrandSheet>
-
-            <WellcomeBottomBar>
+        <WizardStep
+            wizard={wizard}
+            title="Revisar e publicar"
+            subtitle="Confira tudo antes de publicar. Toque em uma parte para mudar."
+            footer={(
                 <WellcomeButton
                     label={submitting ? 'Publicando...' : 'Publicar evento'}
                     loading={submitting}
-                    disabled={submitting}
                     onPress={() => void handlePublish()}
                 />
-            </WellcomeBottomBar>
+            )}
+        >
+            {isPaid ? <PayoutSetupCard onOpen={openPayoutSetup} /> : null}
+
+            <ReviewCard title="Sobre o evento" missing={missing[0]} onEdit={() => editStep(0)} image={details.coverImage}>
+                <Text style={styles.eventTitle}>{details.title || 'Evento sem título'}</Text>
+                {details.description ? <Text style={styles.description} numberOfLines={3}>{details.description}</Text> : null}
+                <Text style={styles.meta}>{[eventType, ...cuisineTypes].filter(Boolean).join(' · ')}</Text>
+            </ReviewCard>
+
+            <ReviewCard title="Cardápio" missing={missing[1]} onEdit={() => editStep(1)}>
+                {dishes.filter((dish) => dish.name.trim()).map((dish) => (
+                    <ReviewLine
+                        key={dish.id}
+                        label={dish.name}
+                        value={DISH_CATEGORIES.find((item) => item.value === dish.category)?.label ?? ''}
+                        strongLabel
+                    />
+                ))}
+                {isServedInSequence ? <Text style={styles.meta}>Servido em etapas</Text> : null}
+            </ReviewCard>
+
+            <ReviewCard title="Local" missing={missing[2]} onEdit={() => editStep(2)}>
+                {venue ? <Text style={styles.value}>{venue.label}</Text> : null}
+                {location.address ? <Text style={styles.text}>{location.address}</Text> : null}
+                {cityLine ? <Text style={styles.meta}>{cityLine}</Text> : null}
+            </ReviewCard>
+
+            <ReviewCard title="Data, vagas e valor" missing={missing[3]} onEdit={() => editStep(3)}>
+                {details.date ? <ReviewLine label="Quando" value={formatDateTime(details.date)} /> : null}
+                {details.endTime ? <ReviewLine label="Termina" value={`${formatTime(details.endTime)} (${describeDuration(details.date, details.endTime).replace('Dura ', '')})`} /> : null}
+                {details.date ? <ReviewLine label="Inscrições" value={details.registrationDeadline ? `Até ${formatDateTime(details.registrationDeadline)}` : 'Até o início'} /> : null}
+                {details.maxGuests ? <ReviewLine label="Vagas" value={details.maxGuests} /> : null}
+                {Number.isFinite(price) ? <ReviewLine label="Valor por pessoa" value={formatPrice(price)} /> : null}
+            </ReviewCard>
+
+            <View style={styles.gap} />
+            <StepSection title="Quem pode participar?">
+                <View style={styles.options}>
+                    <SelectionCard
+                        label="Qualquer pessoa"
+                        description={isPaid ? 'A participação é confirmada assim que o pagamento cai.' : 'A participação é confirmada na hora.'}
+                        icon="flash-outline"
+                        selected={details.accessType === 'OPEN'}
+                        onPress={() => creation.setAccessType('OPEN')}
+                    />
+                    <SelectionCard
+                        label="Só quem eu aprovar"
+                        description={isPaid
+                            ? 'A pessoa paga para reservar a vaga e você decide. Se recusar, ela recebe tudo de volta.'
+                            : 'A pessoa pede para participar e você decide.'}
+                        icon="shield-checkmark-outline"
+                        selected={details.accessType === 'OPEN_WITH_APPROVAL'}
+                        onPress={() => creation.setAccessType('OPEN_WITH_APPROVAL')}
+                    />
+                </View>
+            </StepSection>
+
+            <StepSection title="Perguntas aos convidados" hint="As pessoas respondem ao se inscrever." optional>
+                <GuestQuestions
+                    questions={details.questions}
+                    onAdd={creation.addQuestion}
+                    onRemove={creation.removeQuestion}
+                    draft={question}
+                    onChangeDraft={setQuestion}
+                />
+            </StepSection>
 
             <EventPublishedModal
                 visible={publishedEvent !== null}
                 eventTitle={publishedEvent?.title}
-                onGoToFeed={goToFeed}
+                onClose={() => {
+                    setPublishedEvent(null);
+                    goHome('/(tabs)/host-events');
+                }}
                 onViewEvent={viewPublishedEvent}
+                onShare={() => { if (publishedEvent) void shareEvent(publishedEvent); }}
             />
-        </View>
+        </WizardStep>
     );
 }
 
-function SummaryRow({ icon, text }: { icon: React.ComponentProps<typeof Ionicons>['name']; text: string }) {
-    return (
-        <View style={styles.summaryRow}>
-            <Ionicons name={icon} size={17} color={Palette.muted} />
-            <Text style={styles.summaryText}>{text}</Text>
-        </View>
-    );
+interface ReviewCardProps {
+    title: string;
+    missing: number;
+    image?: string | null;
+    onEdit: () => void;
+    children: React.ReactNode;
 }
 
-function ReviewSection({ title, onEdit, children }: { title: string; onEdit: () => void; children: React.ReactNode }) {
+function ReviewCard({ title, missing, image, onEdit, children }: ReviewCardProps) {
     return (
-        <View style={styles.reviewCard}>
-            <View style={styles.reviewHeader}>
-                <Text style={styles.reviewTitle}>{title}</Text>
-                <TouchableOpacity style={styles.editButton} onPress={onEdit} accessibilityRole="button" accessibilityLabel={`Editar ${title}`}>
-                    <Ionicons name="pencil" size={18} color={Palette.orangeDeep} />
-                </TouchableOpacity>
+        <TouchableOpacity
+            style={[styles.card, missing > 0 && styles.cardMissing]}
+            onPress={onEdit}
+            activeOpacity={0.8}
+            accessibilityRole="button"
+            accessibilityLabel={missing > 0 ? `Completar ${title}` : `Editar ${title}`}
+        >
+            {image ? <Image source={{ uri: image }} style={styles.image} contentFit="cover" /> : null}
+            <View style={styles.cardBody}>
+                <View style={styles.cardHeader}>
+                    <Text style={styles.cardTitle}>{title}</Text>
+                    <View style={styles.edit}>
+                        <AppIcon name="pencil" size={16} color={Palette.orangeDeep} />
+                        <Text style={styles.editText}>{missing > 0 ? 'Completar' : 'Editar'}</Text>
+                    </View>
+                </View>
+                {children}
+                {missing > 0 ? (
+                    <View style={styles.missing}>
+                        <AppIcon name="alert-circle" size={16} color={Palette.danger} />
+                        <Text style={styles.missingText}>{missing === 1 ? 'Falta 1 informação' : `Faltam ${missing} informações`}</Text>
+                    </View>
+                ) : null}
             </View>
-            {children}
+        </TouchableOpacity>
+    );
+}
+
+function ReviewLine({ label, value, strongLabel = false }: { label: string; value: string; strongLabel?: boolean }) {
+    return (
+        <View style={styles.line}>
+            <Text style={strongLabel ? styles.lineStrong : styles.lineLabel}>{label}</Text>
+            <Text style={strongLabel ? styles.lineLabel : styles.lineValue}>{value}</Text>
         </View>
     );
 }
 
-function ReviewLine({ label, value }: { label: string; value: string }) {
-    return (
-        <View style={styles.reviewLine}>
-            <Text style={styles.reviewLabel}>{label}</Text>
-            <Text style={styles.reviewValue}>{value}</Text>
-        </View>
-    );
+function formatTime(date: Date) {
+    return date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+}
+function formatDateTime(date: Date) {
+    const day = date.toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, '');
+    return `${day}, ${formatTime(date)}`;
 }
 
 const styles = StyleSheet.create({
-    screen: {
-        flex: 1,
-        backgroundColor: Palette.paper,
-    },
-    flex: {
-        flex: 1,
-    },
-    content: {
-        paddingTop: Spacing.xl,
-        paddingBottom: 130,
-    },
-    title: {
-        fontSize: 24,
-        fontWeight: '800',
-        letterSpacing: -0.3,
-        color: Palette.ink,
-        marginTop: Spacing.xl,
-    },
-    subtitle: {
-        fontSize: 14,
-        lineHeight: 21,
-        color: Palette.inkSoft,
-        marginTop: Spacing.xs,
-        marginBottom: Spacing.xl,
-    },
-    previewCard: {
-        overflow: 'hidden',
-        marginBottom: Spacing.lg,
-        borderRadius: 22,
-        borderWidth: 1,
-        borderColor: Palette.lineSoft,
-        backgroundColor: Palette.surface,
-    },
-    previewImage: {
-        width: '100%',
-        height: 170,
-    },
-    previewBody: {
-        padding: Spacing.lg,
-    },
-    previewTitle: {
-        fontSize: 20,
-        fontWeight: '800',
-        color: Palette.ink,
-    },
-    previewDescription: {
-        fontSize: 14,
-        lineHeight: 21,
-        color: Palette.inkSoft,
-        marginTop: Spacing.sm,
-    },
-    summaryRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: Spacing.sm,
-        marginTop: Spacing.md,
-    },
-    summaryText: {
-        flex: 1,
-        fontSize: 14,
-        color: Palette.inkSoft,
-    },
-    reviewCard: {
-        padding: 14,
-        marginBottom: Spacing.md,
-        borderRadius: 22,
-        borderWidth: 1,
-        borderColor: Palette.lineSoft,
-        backgroundColor: Palette.surface,
-    },
-    reviewHeader: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        marginBottom: Spacing.xs,
-    },
-    reviewTitle: {
-        fontSize: 16,
-        fontWeight: '800',
-        color: Palette.ink,
-    },
-    editButton: {
-        width: 44,
-        height: 44,
-        borderRadius: BorderRadius.full,
-        backgroundColor: Palette.orangeSoft,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    reviewLine: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        gap: Spacing.lg,
-        paddingVertical: 6,
-    },
-    reviewLabel: {
-        fontSize: 14,
-        color: Palette.muted,
-    },
-    reviewValue: {
-        flex: 1,
-        fontSize: 14,
-        fontWeight: '700',
-        textAlign: 'right',
-        color: Palette.ink,
-    },
-    dishRow: {
-        paddingVertical: Spacing.sm,
-        borderBottomWidth: 1,
-        borderBottomColor: Palette.lineSoft,
-    },
-    dishName: {
-        fontSize: 14,
-        fontWeight: '800',
-        color: Palette.ink,
-    },
-    dishMeta: {
-        fontSize: 12,
-        color: Palette.muted,
-        marginTop: 2,
-    },
-    addressText: {
-        fontSize: 14,
-        lineHeight: 21,
-        color: Palette.ink,
-    },
-    addressMeta: {
-        fontSize: 12,
-        color: Palette.muted,
-        marginTop: Spacing.xs,
-    },
-    pinPill: {
-        alignSelf: 'flex-start',
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 4,
-        marginTop: Spacing.sm,
-        paddingHorizontal: Spacing.sm,
-        paddingVertical: 3,
-        borderRadius: BorderRadius.full,
-    },
-    pinPillOk: {
-        backgroundColor: Palette.greenSoft,
-    },
-    pinPillPending: {
-        backgroundColor: Palette.orangeSoft,
-    },
-    pinText: {
-        fontSize: 11,
-        fontWeight: '800',
-        letterSpacing: 0.4,
-    },
-    sectionTitle: {
-        fontSize: 18,
-        fontWeight: '800',
-        color: Palette.ink,
-    },
-    accessTitle: {
-        marginTop: Spacing.md,
-        marginBottom: Spacing.md,
-    },
-    sectionSubtitle: {
-        fontSize: 14,
-        lineHeight: 21,
-        color: Palette.inkSoft,
-        marginTop: Spacing.xs,
-    },
-    accessOptions: {
-        gap: Spacing.md,
-        marginBottom: Spacing.xxl,
-    },
-    questionsHeader: {
-        flexDirection: 'row',
-        alignItems: 'flex-end',
-        justifyContent: 'space-between',
-        marginBottom: Spacing.md,
-    },
-    counter: {
-        fontSize: 12,
-        fontWeight: '800',
-        color: Palette.muted,
-    },
-    questionCard: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        paddingLeft: 14,
-        paddingRight: Spacing.xs,
-        paddingVertical: Spacing.xs,
-        marginBottom: Spacing.sm,
-        borderRadius: 22,
-        borderWidth: 1,
-        borderColor: Palette.lineSoft,
-        backgroundColor: Palette.surface,
-    },
-    questionText: {
-        fontSize: 14,
-        fontWeight: '800',
-        color: Palette.ink,
-    },
-    questionMeta: {
-        fontSize: 12,
-        color: Palette.muted,
-        marginTop: 2,
-    },
-    iconButton: {
-        width: 44,
-        height: 44,
-        borderRadius: BorderRadius.full,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    composer: {
-        padding: 14,
-        marginBottom: Spacing.xl,
-        borderRadius: 22,
-        borderWidth: 1,
-        borderColor: Palette.lineSoft,
-        backgroundColor: Palette.surface,
-    },
-    input: {
-        minHeight: 48,
-        paddingHorizontal: Spacing.lg,
-        paddingVertical: Spacing.md,
-        fontSize: 15,
-        color: Palette.ink,
-        borderRadius: BorderRadius.lg,
-        borderWidth: 1,
-        borderColor: Palette.line,
-        backgroundColor: Palette.surface,
-    },
-    composerFooter: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        marginTop: Spacing.md,
-    },
-    switchRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: Spacing.sm,
-    },
-    switchLabel: {
-        fontSize: 14,
-        color: Palette.inkSoft,
-    },
-    addButton: {
-        minHeight: 44,
-        paddingHorizontal: Spacing.xl,
-        borderRadius: BorderRadius.full,
-        backgroundColor: Palette.orangeDeep,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    addButtonDisabled: {
-        opacity: 0.4,
-    },
-    addButtonText: {
-        color: '#FFFFFF',
-        fontSize: 14,
-        fontWeight: '800',
-    },
-    errorCard: {
-        flexDirection: 'row',
-        alignItems: 'flex-start',
-        gap: Spacing.md,
-        padding: 14,
-        borderRadius: 22,
-        borderWidth: 1,
-        borderColor: Palette.dangerLine,
-        backgroundColor: Palette.surface,
-    },
-    errorTitle: {
-        fontSize: 14,
-        fontWeight: '800',
-        color: Palette.danger,
-    },
-    errorBody: {
-        fontSize: 13,
-        lineHeight: 19,
-        color: Palette.inkSoft,
-        marginTop: 2,
-    },
+    card: { overflow: 'hidden', marginBottom: Spacing.md, borderRadius: 22, borderWidth: 1, borderColor: Palette.lineSoft, backgroundColor: Palette.surface },
+    cardMissing: { borderColor: Palette.danger },
+    image: { width: '100%', aspectRatio: 16 / 9 },
+    cardBody: { gap: 6, padding: Spacing.lg },
+    cardHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.md },
+    cardTitle: { flexShrink: 1, fontSize: 13, fontWeight: '700', color: Palette.muted },
+    edit: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+    editText: { fontSize: 14, fontWeight: '800', color: Palette.orangeDeep },
+    eventTitle: { fontSize: 20, lineHeight: 26, fontWeight: '800', color: Palette.ink },
+    description: { fontSize: 14, lineHeight: 20, color: Palette.inkSoft },
+    value: { fontSize: 15, fontWeight: '800', color: Palette.ink },
+    text: { fontSize: 14, lineHeight: 20, color: Palette.ink },
+    meta: { fontSize: 13, lineHeight: 18, color: Palette.muted },
+    line: { flexDirection: 'row', justifyContent: 'space-between', gap: Spacing.md },
+    lineLabel: { flexShrink: 0, fontSize: 14, lineHeight: 20, color: Palette.muted },
+    lineStrong: { flex: 1, fontSize: 14, lineHeight: 20, fontWeight: '700', color: Palette.ink },
+    lineValue: { flex: 1, fontSize: 14, lineHeight: 20, fontWeight: '700', textAlign: 'right', color: Palette.ink },
+    missing: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    missingText: { fontSize: 14, fontWeight: '700', color: Palette.danger },
+    gap: { height: Spacing.lg },
+    options: { gap: Spacing.md },
 });

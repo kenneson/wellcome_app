@@ -9,6 +9,7 @@ import { useBlockedIds } from '@/hooks/useBlockedIds';
 import { useMyProfile } from '@/hooks/useMyProfile';
 import { useUnreadNotifications } from '@/hooks/useUnreadNotifications';
 import { eventService } from '@/services/api/EventService';
+import { cuisineFilterValues } from '@/entities/event/model/options';
 import { BorderRadius, Dimensions, Palette, Spacing } from '@/shared/constants/theme';
 import { supabase } from '@/shared/lib/supabase';
 import { openLogin } from '@/shared/lib/navigation';
@@ -212,7 +213,7 @@ export default function HomeScreen() {
         lon: coords.lon.toString(),
         radius: (appliedFilters.radiusInKm || DEFAULT_RADIUS_KM).toString(),
         city,
-        cuisine: appliedFilters.cuisine,
+        cuisine: appliedFilters.cuisine ? cuisineFilterValues(appliedFilters.cuisine) : undefined,
         vibe: appliedFilters.vibe,
         priceMin: appliedFilters.priceMin?.trim() || undefined,
         priceMax: appliedFilters.priceMax?.trim() || undefined,
@@ -441,7 +442,7 @@ export default function HomeScreen() {
           )}
 
           <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle} accessibilityRole="header">Perto de você</Text>
+            <Text style={styles.sectionTitle} accessibilityRole="header">{locationCity ? `Eventos em ${locationCity}` : 'Eventos'}</Text>
             {!loadingEvents && visibleEvents.length > 0 && (
               <Text style={styles.sectionCount}>
                 {visibleEvents.length} {visibleEvents.length === 1 ? 'evento' : 'eventos'}

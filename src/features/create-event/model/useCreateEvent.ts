@@ -1,6 +1,8 @@
 import { useState } from 'react';
+import { currentCuisineNames, MAX_CUISINES } from '@/entities/event/model/options';
 import { Dish, EventCreationState, EventDetails, LocationDetails } from '@/entities/event/model/types';
 import { eventService } from '@/services/api/EventService';
+import { DEFAULT_GUESTS } from './eventCreationValidation';
 import { formatEventPriceInput } from '@/shared/config/payments';
 
 export const defaultEventCreationState: EventCreationState = {
@@ -25,7 +27,7 @@ export const defaultEventCreationState: EventCreationState = {
     },
     details: {
         pricePerGuest: '',
-        maxGuests: '',
+        maxGuests: DEFAULT_GUESTS,
         date: null,
         endTime: null,
         registrationDeadline: null,
@@ -61,7 +63,7 @@ export function useEventCreationViewModel() {
             ...previous,
             cuisineTypes: selected
                 ? previous.cuisineTypes.filter((item) => item !== type)
-                : previous.cuisineTypes.length < 5
+                : previous.cuisineTypes.length < MAX_CUISINES
                     ? [...previous.cuisineTypes, type]
                     : previous.cuisineTypes,
         };
@@ -148,7 +150,7 @@ export function useEventCreationViewModel() {
         setData({
             ...freshDefaultState(),
             eventType: event.eventType ?? event.event_type ?? '',
-            cuisineTypes: event.cuisineTypes ?? event.cuisine_types ?? [],
+            cuisineTypes: currentCuisineNames(event.cuisineTypes ?? event.cuisine_types ?? []),
             vibe: event.vibe ?? [],
             isServedInSequence: event.isServedInSequence ?? event.is_served_in_sequence ?? false,
             dishes: (event.dishes ?? []).map((dish: any) => ({

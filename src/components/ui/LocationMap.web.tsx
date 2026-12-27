@@ -1,6 +1,8 @@
+import { AppIcon } from '@/components/ui/icon';
+import { LocationPinFooter } from '@/components/ui/LocationPinFooter';
+import { Palette } from '@/shared/constants/theme';
 import React from 'react';
-import { Text, TouchableOpacity, View } from 'react-native';
-import { AppIcon as Ionicons } from '@/components/ui/icon';
+import { StyleSheet, View } from 'react-native';
 
 interface LocationMapProps {
     latitude: number;
@@ -11,18 +13,20 @@ interface LocationMapProps {
 
 export function LocationMap({ latitude, longitude, confirmed, onConfirm }: LocationMapProps) {
     return (
-        <View className="border border-gray-200 bg-gray-50 p-4" style={{ borderRadius: 8 }}>
-            <View className="flex-row items-center mb-3">
-                <Ionicons name="location-outline" size={20} color="#FF8C42" />
-                <Text className="text-sm text-gray-700 ml-2">{latitude.toFixed(5)}, {longitude.toFixed(5)}</Text>
+        <View style={styles.card}>
+            <View style={styles.placeholder}>
+                <AppIcon name="location" size={36} color={Palette.orangeDeep} />
             </View>
-            <TouchableOpacity
-                className={`${confirmed ? 'bg-emerald-600' : 'bg-[#1A1A1A]'} items-center py-3`}
-                style={{ borderRadius: 8 }}
-                onPress={() => onConfirm({ latitude, longitude })}
-            >
-                <Text className="text-white font-bold">{confirmed ? 'Local confirmado' : 'Confirmar local'}</Text>
-            </TouchableOpacity>
+            <LocationPinFooter
+                confirmed={confirmed}
+                help="Confira se o endereço acima é o do evento."
+                onConfirm={() => onConfirm({ latitude, longitude })}
+            />
         </View>
     );
 }
+
+const styles = StyleSheet.create({
+    card: { overflow: 'hidden', borderRadius: 22, borderWidth: 1, borderColor: Palette.line, backgroundColor: Palette.surface },
+    placeholder: { height: 160, alignItems: 'center', justifyContent: 'center', backgroundColor: Palette.track },
+});

@@ -1,40 +1,34 @@
-import { CreateEventHeader } from '@/components/ui/CreateEventHeader';
-import { BrandSheet, WellcomeBottomBar, WellcomeButton, WellcomeField } from '@/components/ui/wellcome';
+import { AppIcon } from '@/components/ui/icon';
 import { LocationAutocomplete } from '@/components/ui/LocationAutocomplete';
 import { LocationMap } from '@/components/ui/LocationMap';
-import { SelectionSection } from '@/components/ui/SelectionSection';
+import { SelectionPill } from '@/components/ui/SelectionPill';
 import { VenueTypeSelector } from '@/components/ui/VenueTypeSelector';
-import { WizardProgress } from '@/components/ui/WizardProgress';
-import { KeyboardAwareScrollView } from '@/components/ui/KeyboardAwareScrollView';
+import { WellcomeButton, WellcomeField } from '@/components/ui/wellcome';
 import { facilitiesFor } from '@/entities/event/model/venue';
-import { validateEventStep } from '@/features/create-event/model/eventCreationValidation';
+import { useWizardStep } from '@/features/create-event/model/useWizardStep';
+import { StepSection } from '@/features/create-event/ui/StepSection';
+import { WizardStep } from '@/features/create-event/ui/WizardStep';
 import { locationService } from '@/services/api/LocationService';
-import { useEventCreation } from '@/shared/context/EventCreationContext';
-import { Palette, Spacing } from '@/shared/constants/theme';
+import { BorderRadius, Palette, Spacing } from '@/shared/constants/theme';
+import { friendlyErrorMessage } from '@/shared/lib/errorMessages';
 import * as Location from 'expo-location';
-import { useRouter } from 'expo-router';
-import React, { useEffect, useRef, useState } from 'react';
-import { Alert, Linking, Platform, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import React, { useRef, useState } from 'react';
+import { Alert, Linking, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
 const RULES = ['Não é permitido fumar', 'Barulho moderado', 'Não indicado para crianças', 'Não aceita animais'];
 
 export default function EventCreateLocation() {
-    const router = useRouter();
-    const { width } = useWindowDimensions();
-    const horizontalPadding = width < 375 ? 16 : width >= 414 ? 24 : 20;
-    const { data, updateLocation, setCurrentStep, flushDraft, saveStatus } = useEventCreation();
+    const wizard = useWizardStep(2);
+    const { creation, errors, track } = wizard;
+    const { data: { location }, updateLocation } = creation;
     const [loadingGPS, setLoadingGPS] = useState(false);
-    const [showSearchModal, setShowSearchModal] = useState(false);
-    const [error, setError] = useState('');
-    const [venueError, setVenueError] = useState('');
-    const scrollRef = useRef<React.ElementRef<typeof KeyboardAwareScrollView>>(null);
+    const [showSearch, setShowSearch] = useState(false);
+    const [gpsError, setGpsError] = useState('');
+    const addressOnFocus = useRef('');
+    const hasPin = location.latitude !== null && location.longitude !== null;
 
-    useEffect(() => setCurrentStep(2), [setCurrentStep]);
-
-    const applyAddress = (
-        result: Awaited<ReturnType<typeof locationService.reverseGeocode>>,
-        complete = true,
-    ) => {
+    const applyAddress = (result: Awaited<ReturnType<typeof locationService.reverseGeocode>>) => {
+        const changedPlace = !!location.address.trim() && location.address !== result.displayName;
         updateLocation({
             address: result.displayName,
             city: result.city,
@@ -44,16 +38,15 @@ export default function EventCreateLocation() {
             latitude: result.lat,
             longitude: result.lon,
             confirmed: false,
-            venuePermissionConfirmed: false,
+            // The permission was given for the previous place.
+            ...(changedPlace ? { venuePermissionConfirmed: false } : {}),
         });
-        setError(complete
-            ? ''
-            : 'Endereço localizado. Complete cidade e estado abaixo antes de continuar.');
+        setGpsError('');
     };
 
     const handleUseGPS = async () => {
         setLoadingGPS(true);
-        setError('');
+        setGpsError('');
         try {
             const permission = await Location.requestForegroundPermissionsAsync();
             if (permission.status !== 'granted') {
@@ -65,236 +58,178 @@ export default function EventCreateLocation() {
             }
             const current = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
             applyAddress(await locationService.reverseGeocode(current.coords.latitude, current.coords.longitude));
-        } catch (locationError: any) {
-            setError(locationError?.message || 'Não foi possível obter sua localização');
+        } catch (error) {
+            setGpsError(friendlyErrorMessage(error, 'Não foi possível obter sua localização. Tente buscar o endereço.'));
         } finally {
             setLoadingGPS(false);
         }
     };
 
-    const handleNext = async () => {
-        const errors = validateEventStep(data, 2);
-        if (Object.keys(errors).length > 0) {
-            const nextVenueError = errors.venueType ?? errors.venuePermissionConfirmed ?? '';
-            setVenueError(nextVenueError);
-            if (nextVenueError) {
-                scrollRef.current?.scrollToPosition(0, 0, true);
-                return;
-            }
-            setError(Object.values(errors)[0]);
-            if (errors.location) setShowSearchModal(true);
-            return;
-        }
-        await flushDraft();
-        router.push('/events/create/details');
-    };
-
-    const toggleListValue = (key: 'facilities' | 'rules', item: string) => {
-        const current = data.location[key];
+    const toggle = (key: 'facilities' | 'rules', item: string) => {
+        const current = location[key];
         updateLocation({ [key]: current.includes(item) ? current.filter((value) => value !== item) : [...current, item] });
     };
 
+    const pills = (key: 'facilities' | 'rules', items: readonly string[]) => (
+        <View style={styles.pills}>
+            {items.map((item) => (
+                <SelectionPill key={item} label={item} selected={location[key].includes(item)} onPress={() => toggle(key, item)} />
+            ))}
+        </View>
+    );
+
     return (
-        <View style={styles.screen}>
-            <CreateEventHeader saveStatus={saveStatus} />
-            <BrandSheet>
-            <KeyboardAwareScrollView
-                ref={scrollRef}
-                contentContainerStyle={[styles.content, { paddingHorizontal: horizontalPadding }]}
-                keyboardShouldPersistTaps="handled"
-                style={styles.flex}
+        <WizardStep wizard={wizard} title="Local">
+            <View style={styles.first} />
+            <StepSection
+                title="Em que tipo de lugar?"
+                hint="Salão do prédio, espaço alugado ou área aberta que permita o encontro."
+                onLayout={track('venueType', 'venuePermissionConfirmed')}
             >
-                <WizardProgress currentStep={2} />
-                <Text style={styles.title}>Onde será o evento?</Text>
-                <Text style={styles.subtitle}>Não precisa ser em casa. Vale salão do prédio, espaço alugado ou área aberta que permita o encontro.</Text>
+                <VenueTypeSelector
+                    value={location.venueType}
+                    permissionConfirmed={location.venuePermissionConfirmed}
+                    onChange={updateLocation}
+                    error={errors.venueType ?? errors.venuePermissionConfirmed}
+                />
+            </StepSection>
 
-                <View style={styles.venue}>
-                    <VenueTypeSelector
-                        value={data.location.venueType}
-                        permissionConfirmed={data.location.venuePermissionConfirmed}
-                        onChange={(updates) => {
-                            updateLocation(updates);
-                            setVenueError('');
-                        }}
-                        error={venueError}
-                    />
-                </View>
+            <StepSection
+                title="Endereço"
+                hint="Só quem tiver a participação confirmada vê o endereço completo. Os outros veem a cidade."
+                error={errors.location || gpsError}
+                onLayout={track('location', 'city', 'state')}
+            >
+                {location.address ? (
+                    <>
+                        <WellcomeField label="Endereço do evento">
+                            <TextInput
+                                style={[styles.input, styles.addressInput]}
+                                placeholder="Rua, número e bairro"
+                                placeholderTextColor={Palette.placeholder}
+                                accessibilityLabel="Endereço do evento"
+                                value={location.address}
+                                maxLength={500}
+                                onFocus={() => { addressOnFocus.current = location.address.trimEnd(); }}
+                                // Adding a detail keeps the pin; changing the street asks to check it again.
+                                onChangeText={(address) => updateLocation({
+                                    address,
+                                    confirmed: location.confirmed && address.startsWith(addressOnFocus.current),
+                                })}
+                                multiline
+                                textAlignVertical="top"
+                            />
+                        </WellcomeField>
+                        <Text style={styles.fieldHelp}>Complete com o bloco, o nome do salão ou um ponto de referência.</Text>
 
-                <Text style={styles.sectionTitle}>Endereço</Text>
-                <Text style={styles.subtitle}>O endereço exato só será liberado para participantes autorizados.</Text>
+                        <View style={styles.row}>
+                            <WellcomeField label="Cidade" className="flex-1" error={errors.city && !location.city.trim() ? 'Informe a cidade' : undefined}>
+                                <TextInput
+                                    style={styles.input}
+                                    accessibilityLabel="Cidade"
+                                    value={location.city}
+                                    onChangeText={(city) => updateLocation({ city, confirmed: false })}
+                                    autoCapitalize="words"
+                                />
+                            </WellcomeField>
+                            <WellcomeField label="Estado" className="w-[34%]" error={errors.city && !location.state.trim() ? 'Informe a UF' : undefined}>
+                                <TextInput
+                                    style={styles.input}
+                                    placeholder="UF"
+                                    placeholderTextColor={Palette.placeholder}
+                                    accessibilityLabel="Estado, sigla"
+                                    value={location.state}
+                                    onChangeText={(state) => updateLocation({ state: state.toUpperCase().slice(0, 2), confirmed: false })}
+                                    autoCapitalize="characters"
+                                    maxLength={2}
+                                />
+                            </WellcomeField>
+                        </View>
 
-                {/* Android only shares the approximate location, which would fill in the wrong street. */}
-                {Platform.OS !== 'android' && (
-                    <View style={styles.gpsButton}>
-                        <WellcomeButton
-                            label="Usar localização atual"
-                            icon="location.fill"
-                            variant="secondary"
-                            loading={loadingGPS}
-                            onPress={() => void handleUseGPS()}
-                        />
+                        <TouchableOpacity style={styles.change} onPress={() => setShowSearch(true)} accessibilityRole="button">
+                            <AppIcon name="search" size={18} color={Palette.orangeDeep} />
+                            <Text style={styles.changeText}>Buscar outro endereço</Text>
+                        </TouchableOpacity>
+                    </>
+                ) : (
+                    <View style={styles.actions}>
+                        <TouchableOpacity
+                            style={[styles.searchField, errors.location ? styles.searchFieldError : null]}
+                            onPress={() => setShowSearch(true)}
+                            accessibilityRole="button"
+                            accessibilityLabel="Buscar endereço"
+                        >
+                            <AppIcon name="search" size={20} color={Palette.muted} />
+                            <Text style={styles.searchPlaceholder}>Rua, número e cidade</Text>
+                        </TouchableOpacity>
+                        {/* Android only shares the approximate location, which would fill in the wrong street. */}
+                        {Platform.OS !== 'android' ? (
+                            <WellcomeButton
+                                label="Estou no local agora"
+                                icon="navigate-outline"
+                                variant="outline"
+                                loading={loadingGPS}
+                                onPress={() => void handleUseGPS()}
+                            />
+                        ) : null}
                     </View>
                 )}
+            </StepSection>
 
-                <View style={styles.searchButton}>
-                    <WellcomeButton
-                        label="Buscar endereço"
-                        icon="search"
-                        variant="outline"
-                        onPress={() => setShowSearchModal(true)}
-                    />
-                </View>
-
-                <WellcomeField label="Endereço completo" error={!data.location.address && error ? error : undefined}>
-                    <TextInput
-                        style={[styles.input, styles.addressInput]}
-                        placeholder="Busque um endereço ou use o GPS"
-                        placeholderTextColor={Palette.placeholder}
-                        value={data.location.address}
-                        onChangeText={(address) => updateLocation({
-                            address,
-                            city: '',
-                            state: '',
-                            latitude: null,
-                            longitude: null,
-                            confirmed: false,
-                            venuePermissionConfirmed: false,
-                        })}
-                        multiline
-                        textAlignVertical="top"
-                    />
-                </WellcomeField>
-
-                {data.location.address ? (
-                    <View style={styles.row}>
-                        <WellcomeField label="Cidade" className="flex-1">
-                            <TextInput
-                                style={styles.input}
-                                placeholder="Cidade"
-                                placeholderTextColor={Palette.placeholder}
-                                value={data.location.city}
-                                onChangeText={(city) => updateLocation({ city, confirmed: false })}
-                                autoCapitalize="words"
-                            />
-                        </WellcomeField>
-                        <WellcomeField label="Estado" className="w-[34%]">
-                            <TextInput
-                                style={[styles.input, styles.uppercase]}
-                                placeholder="UF"
-                                placeholderTextColor={Palette.placeholder}
-                                value={data.location.state}
-                                onChangeText={(state) => updateLocation({ state: state.toUpperCase().slice(0, 2), confirmed: false })}
-                                autoCapitalize="characters"
-                                maxLength={2}
-                            />
-                        </WellcomeField>
-                    </View>
-                ) : null}
-
-                {data.location.latitude !== null && data.location.longitude !== null ? (
-                    <View style={styles.map}>
+            {hasPin || errors.coordinates ? (
+                <StepSection title="Ponto no mapa" error={errors.coordinates} onLayout={track('coordinates')}>
+                    {hasPin ? (
                         <LocationMap
-                            latitude={data.location.latitude}
-                            longitude={data.location.longitude}
-                            confirmed={data.location.confirmed}
+                            latitude={location.latitude as number}
+                            longitude={location.longitude as number}
+                            confirmed={location.confirmed}
                             onConfirm={(coordinates) => updateLocation({ ...coordinates, confirmed: true })}
                         />
-                    </View>
-                ) : null}
+                    ) : (
+                        <WellcomeButton label="Localizar no mapa" icon="search" variant="outline" onPress={() => setShowSearch(true)} />
+                    )}
+                </StepSection>
+            ) : null}
 
-                {!!error && <Text style={styles.error} accessibilityRole="alert">{error}</Text>}
-
-                <View style={styles.section}>
-                    <SelectionSection title="Facilidades do local" items={facilitiesFor(data.location.venueType, data.location.facilities)} selectedItems={data.location.facilities} onSelect={(item) => toggleListValue('facilities', item)} isMultiSelect variant="pill" />
-                </View>
-                <View style={styles.section}>
-                    <SelectionSection title="Regras do local" items={RULES} selectedItems={data.location.rules} onSelect={(item) => toggleListValue('rules', item)} isMultiSelect variant="pill" />
-                </View>
-            </KeyboardAwareScrollView>
-            </BrandSheet>
-
-            <WellcomeBottomBar>
-                <WellcomeButton label="Continuar" onPress={() => void handleNext()} />
-            </WellcomeBottomBar>
+            <StepSection title="O que o lugar oferece" optional>
+                {pills('facilities', facilitiesFor(location.venueType, location.facilities))}
+            </StepSection>
+            <StepSection title="Regras do lugar" optional>
+                {pills('rules', RULES)}
+            </StepSection>
 
             <LocationAutocomplete
-                visible={showSearchModal}
-                value={data.location.address}
-                onClose={() => setShowSearchModal(false)}
+                visible={showSearch}
+                value={location.address}
+                onClose={() => setShowSearch(false)}
                 onSelectAddress={applyAddress}
                 allowIncompleteAddress
             />
-        </View>
+        </WizardStep>
     );
 }
 
 const styles = StyleSheet.create({
-    screen: {
-        flex: 1,
-        backgroundColor: Palette.paper,
-    },
-    flex: {
-        flex: 1,
-    },
-    content: {
-        paddingTop: Spacing.xl,
-        paddingBottom: 120,
-    },
-    title: {
-        fontSize: 24,
-        fontWeight: '800',
-        letterSpacing: -0.3,
-        color: Palette.ink,
-        marginTop: Spacing.xl,
-    },
-    subtitle: {
-        fontSize: 14,
-        lineHeight: 21,
-        color: Palette.inkSoft,
-        marginTop: Spacing.xs,
-        marginBottom: Spacing.xl,
-    },
-    venue: {
-        marginBottom: Spacing.xxl,
-    },
-    sectionTitle: {
-        fontSize: 18,
-        fontWeight: '800',
-        color: Palette.ink,
-    },
-    gpsButton: {
-        marginBottom: Spacing.md,
-    },
-    searchButton: {
-        marginBottom: Spacing.xl,
-    },
-    input: {
-        minHeight: 48,
-        paddingHorizontal: Spacing.lg,
-        paddingVertical: Spacing.md,
-        fontSize: 15,
-        color: Palette.ink,
-    },
-    addressInput: {
-        minHeight: 76,
-    },
-    uppercase: {
-        textTransform: 'uppercase',
-    },
-    row: {
+    first: { height: Spacing.xl },
+    pills: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
+    row: { flexDirection: 'row', gap: Spacing.md },
+    input: { minHeight: 48, paddingHorizontal: Spacing.lg, paddingVertical: Spacing.md, fontSize: 16, color: Palette.ink },
+    addressInput: { minHeight: 76 },
+    fieldHelp: { marginTop: -Spacing.sm, marginBottom: Spacing.lg, fontSize: 13, lineHeight: 18, color: Palette.muted },
+    actions: { gap: Spacing.md },
+    searchField: {
+        minHeight: 52,
         flexDirection: 'row',
+        alignItems: 'center',
         gap: Spacing.md,
+        paddingHorizontal: Spacing.lg,
+        borderRadius: BorderRadius.lg,
+        borderWidth: 1,
+        borderColor: Palette.line,
+        backgroundColor: Palette.surface,
     },
-    map: {
-        marginBottom: Spacing.xl,
-    },
-    error: {
-        fontSize: 14,
-        lineHeight: 20,
-        color: Palette.danger,
-        marginBottom: Spacing.lg,
-    },
-    section: {
-        marginBottom: Spacing.xxl,
-    },
+    searchFieldError: { borderColor: Palette.danger },
+    searchPlaceholder: { fontSize: 16, color: Palette.placeholder },
+    change: { minHeight: 44, alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
+    changeText: { fontSize: 15, fontWeight: '800', color: Palette.orangeDeep },
 });

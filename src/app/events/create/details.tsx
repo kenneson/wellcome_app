@@ -1,404 +1,296 @@
-import { formatCurrency } from '@/utils/formatters';
-import { CreateEventHeader } from '@/components/ui/CreateEventHeader';
-import { BrandSheet, WellcomeBottomBar, WellcomeButton, WellcomeDatePickerSheet, WellcomeField } from '@/components/ui/wellcome';
-import { KeyboardAwareScrollView } from '@/components/ui/KeyboardAwareScrollView';
-import { WizardProgress } from '@/components/ui/WizardProgress';
-import { validateEventStep } from '@/features/create-event/model/eventCreationValidation';
+import { AppIcon } from '@/components/ui/icon';
+import { GuestStepper } from '@/components/ui/GuestStepper';
+import { SelectionPill } from '@/components/ui/SelectionPill';
+import { WellcomeDatePickerSheet, WellcomeField } from '@/components/ui/wellcome';
+import { DEFAULT_DURATION, deadlineDays, deadlineDaysBefore, describeDuration, endAt, moveStart, usualStart } from '@/features/create-event/model/schedule';
+import { useWizardStep } from '@/features/create-event/model/useWizardStep';
+import { StepSection } from '@/features/create-event/ui/StepSection';
+import { WizardStep } from '@/features/create-event/ui/WizardStep';
 import { eventService } from '@/services/api/EventService';
 import { formatEventPriceInput, parseEventPrice } from '@/shared/config/payments';
-import { useEventCreation } from '@/shared/context/EventCreationContext';
 import { BorderRadius, Palette, Spacing } from '@/shared/constants/theme';
 import { useReducedMotion } from '@/shared/hooks/useReducedMotion';
-import { AppIcon as Ionicons } from '@/components/ui/icon';
+import { formatCurrency } from '@/utils/formatters';
 import DateTimePicker from '@react-native-community/datetimepicker';
-import { useRouter } from 'expo-router';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, StyleSheet, Text, TextInput, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
-type PickerKind = 'date' | 'start' | 'end' | 'deadlineDate' | 'deadlineTime' | null;
+type PickerKind = 'date' | 'start' | 'end' | 'deadlineDate' | 'deadlineTime';
+
+const PICKER_TITLES: Record<PickerKind, string> = {
+    date: 'Data do evento',
+    start: 'Horário de início',
+    end: 'Horário de término',
+    deadlineDate: 'Último dia para se inscrever',
+    deadlineTime: 'Horário limite',
+};
+const DEADLINE_OPTIONS = [1, 2, 3, 7];
 
 export default function EventCreateDateAndPrice() {
-    const router = useRouter();
-    const { width } = useWindowDimensions();
-    const horizontalPadding = width < 375 ? 16 : width >= 414 ? 24 : 20;
-    const creation = useEventCreation();
+    const wizard = useWizardStep(3);
+    const { creation, errors, track } = wizard;
     const reducedMotion = useReducedMotion();
-    const { setCurrentStep } = creation;
-    const [activePicker, setActivePicker] = useState<PickerKind>(null);
+    const [activePicker, setActivePicker] = useState<PickerKind | null>(null);
     const [pickerValue, setPickerValue] = useState(new Date());
-    const [errors, setErrors] = useState<Record<string, string>>({});
     const [platformFeePercentage, setPlatformFeePercentage] = useState(10);
-    const priceRef = useRef<TextInput>(null);
-    const guestsRef = useRef<TextInput>(null);
+    const [openedAt] = useState(() => Date.now());
 
-    useEffect(() => setCurrentStep(3), [setCurrentStep]);
     useEffect(() => {
         eventService.getPaymentConfig()
             .then((config) => setPlatformFeePercentage(config.platformFeePercentage))
             .catch(() => undefined);
     }, []);
 
-    const { date, endTime, registrationDeadline } = creation.data.details;
-    const duration = useMemo(() => {
-        if (!date || !endTime || endTime <= date) return '';
-        const minutes = Math.round((endTime.getTime() - date.getTime()) / 60000);
-        return `${Math.floor(minutes / 60)}h${minutes % 60 ? ` ${minutes % 60}min` : ''}`;
-    }, [date, endTime]);
-    const price = parseEventPrice(creation.data.details.pricePerGuest);
-    const feeRate = platformFeePercentage / 100;
-    const estimatedNet = Number.isFinite(price) ? Math.max(0, price * (1 - feeRate)) : 0;
+    const { details, eventType } = creation.data;
+    const { date, endTime, registrationDeadline } = details;
+    const price = parseEventPrice(details.pricePerGuest);
+    const isFree = price === 0;
+    const guests = Number(details.maxGuests) || 0;
+    const fee = price * (platformFeePercentage / 100);
+    const net = Math.max(0, price - fee);
+    const presetDays = deadlineDays(date, registrationDeadline);
+    const isPreset = presetDays !== null && DEADLINE_OPTIONS.includes(presetDays);
+    const presets = date ? DEADLINE_OPTIONS.filter((days) => deadlineDaysBefore(date, days).getTime() > openedAt) : [];
 
-    const openPicker = (kind: Exclude<PickerKind, null>) => {
-        const value = kind === 'end'
-            ? endTime ?? (date ? new Date(date.getTime() + 4 * 3600000) : new Date())
-            : kind.startsWith('deadline')
-                ? registrationDeadline ?? new Date()
-                : date ?? new Date();
-        setPickerValue(value);
+    const openPicker = (requested: PickerKind) => {
+        // Times only make sense once there is a day.
+        const kind = !date && requested !== 'date' ? 'date' : requested;
+        const suggested = new Date();
+        suggested.setDate(suggested.getDate() + 7);
+        suggested.setHours(...usualStart(eventType), 0, 0);
+        const values: Record<PickerKind, Date | null> = {
+            date,
+            start: date,
+            end: endTime ?? (date ? new Date(date.getTime() + DEFAULT_DURATION) : null),
+            deadlineDate: registrationDeadline ?? (date ? deadlineDaysBefore(date, 1) : null),
+            deadlineTime: registrationDeadline,
+        };
+        setPickerValue(values[kind] ?? suggested);
         setActivePicker(kind);
     };
 
-    const applyPicker = (kind: Exclude<PickerKind, null>, selected: Date) => {
-        if (kind === 'date') {
-            const start = new Date(selected);
-            start.setHours(date?.getHours() ?? 19, date?.getMinutes() ?? 0, 0, 0);
-            const nextEnd = endTime && endTime > start ? endTime : new Date(start.getTime() + 4 * 3600000);
-            creation.updateDetails({ date: start, endTime: nextEnd });
-        } else if (kind === 'start') {
-            const start = new Date(date ?? selected);
-            start.setHours(selected.getHours(), selected.getMinutes(), 0, 0);
-            const nextEnd = endTime && endTime > start ? endTime : new Date(start.getTime() + 4 * 3600000);
-            creation.updateDetails({ date: start, endTime: nextEnd });
+    const applyPicker = (kind: PickerKind, selected: Date) => {
+        const hours = selected.getHours();
+        const minutes = selected.getMinutes();
+        if (kind === 'date' || kind === 'start') {
+            const start = new Date(kind === 'date' ? selected : date ?? selected);
+            if (kind === 'start') start.setHours(hours, minutes, 0, 0);
+            else if (date) start.setHours(date.getHours(), date.getMinutes(), 0, 0);
+            else start.setHours(...usualStart(eventType), 0, 0);
+            creation.updateDetails(moveStart(details, start));
         } else if (kind === 'end' && date) {
-            const end = new Date(date);
-            end.setHours(selected.getHours(), selected.getMinutes(), 0, 0);
-            if (end <= date) end.setDate(end.getDate() + 1);
-            creation.updateDetails({ endTime: end });
+            creation.updateDetails({ endTime: endAt(date, hours, minutes) });
         } else if (kind === 'deadlineDate') {
             const deadline = new Date(selected);
-            deadline.setHours(registrationDeadline?.getHours() ?? 18, registrationDeadline?.getMinutes() ?? 0, 0, 0);
+            const time = registrationDeadline ?? date;
+            deadline.setHours(time?.getHours() ?? 18, time?.getMinutes() ?? 0, 0, 0);
             creation.updateDetails({ registrationDeadline: deadline });
         } else if (kind === 'deadlineTime' && registrationDeadline) {
             const deadline = new Date(registrationDeadline);
-            deadline.setHours(selected.getHours(), selected.getMinutes(), 0, 0);
+            deadline.setHours(hours, minutes, 0, 0);
             creation.updateDetails({ registrationDeadline: deadline });
         }
         setActivePicker(null);
     };
 
-    const handleNext = async () => {
-        const nextErrors = validateEventStep(creation.data, 3);
-        setErrors(nextErrors);
-        if (Object.keys(nextErrors).length > 0) {
-            requestAnimationFrame(() => {
-                if (nextErrors.price) priceRef.current?.focus();
-                else if (nextErrors.maxGuests) guestsRef.current?.focus();
-            });
-            return;
-        }
-        await creation.flushDraft();
-        router.push('/events/create/settings');
-    };
+    const pickerMode = activePicker === 'date' || activePicker === 'deadlineDate' ? 'date' : 'time';
+    const minimumDate = pickerMode === 'date' ? new Date() : undefined;
+    const maximumDate = activePicker === 'deadlineDate' && date ? date : undefined;
 
     return (
-        <View style={styles.screen}>
-            <CreateEventHeader saveStatus={creation.saveStatus} />
-            <BrandSheet>
-                <KeyboardAwareScrollView contentContainerStyle={[styles.content, { paddingHorizontal: horizontalPadding }]} keyboardShouldPersistTaps="handled" style={styles.flex}>
-                    <WizardProgress currentStep={3} />
-                    <Text style={styles.title}>Data, vagas e valor</Text>
-                    <Text style={styles.subtitle}>Defina horários claros para que ninguém fique com dúvidas.</Text>
+        <WizardStep wizard={wizard} title="Data, vagas e valor">
+            <View style={styles.first} />
+            <StepSection title="Quando vai ser?" error={errors.eventDate ?? errors.endTime} onLayout={track('eventDate', 'endTime')}>
+                <PickerButton
+                    icon="calendar-outline"
+                    label={date ? formatLongDate(date) : 'Escolher o dia'}
+                    active={!!date}
+                    invalid={!!errors.eventDate}
+                    accessibilityLabel={`Data do evento: ${date ? formatLongDate(date) : 'não escolhida'}`}
+                    onPress={() => openPicker('date')}
+                />
+                {date ? (
+                    <>
+                        <View style={styles.row}>
+                            <PickerButton caption="Começa" label={formatTime(date)} active accessibilityLabel={`Horário de início: ${formatTime(date)}`} onPress={() => openPicker('start')} />
+                            <PickerButton caption="Termina" label={endTime ? formatTime(endTime) : 'Escolher'} active={!!endTime} invalid={!!errors.endTime} accessibilityLabel={`Horário de término: ${endTime ? formatTime(endTime) : 'não escolhido'}`} onPress={() => openPicker('end')} />
+                        </View>
+                        <Text style={styles.help}>{describeDuration(date, endTime)}</Text>
+                    </>
+                ) : (
+                    <Text style={styles.help}>Os horários aparecem depois que você escolher o dia.</Text>
+                )}
+            </StepSection>
 
-                    <View style={styles.row}>
-                        <InputField label="VALOR POR PESSOA" error={errors.price}>
+            <StepSection title="Quantas pessoas você vai receber?" error={errors.maxGuests} onLayout={track('maxGuests')}>
+                <GuestStepper value={details.maxGuests} onChange={(maxGuests) => creation.updateDetails({ maxGuests })} invalid={!!errors.maxGuests} />
+            </StepSection>
+
+            <StepSection title="Quanto custa participar?" error={errors.price} onLayout={track('price')}>
+                <View style={styles.pills}>
+                    <SelectionPill label="Evento pago" selected={!isFree} onPress={() => { if (isFree) creation.updateDetails({ pricePerGuest: '' }); }} />
+                    <SelectionPill label="Evento gratuito" selected={isFree} onPress={() => creation.updateDetails({ pricePerGuest: '0,00' })} />
+                </View>
+                {isFree ? null : (
+                    <View style={styles.price}>
+                        <WellcomeField label="Valor por pessoa">
                             <View style={styles.priceRow}>
                                 <Text style={styles.currency}>R$</Text>
                                 <TextInput
-                                    ref={priceRef}
-                                    style={[styles.input, styles.priceInput]}
+                                    style={styles.priceInput}
                                     placeholder="0,00"
                                     placeholderTextColor={Palette.placeholder}
-                                    keyboardType="decimal-pad"
-                                    value={creation.data.details.pricePerGuest}
+                                    accessibilityLabel="Valor por pessoa em reais"
+                                    keyboardType="number-pad"
+                                    value={details.pricePerGuest}
                                     onChangeText={(value) => creation.updateDetails({ pricePerGuest: formatEventPriceInput(value) })}
                                 />
                             </View>
-                        </InputField>
-                        <InputField label="VAGAS" error={errors.maxGuests}>
-                            <TextInput
-                                ref={guestsRef}
-                                style={styles.input}
-                                placeholder="Ex: 8"
-                                placeholderTextColor={Palette.placeholder}
-                                keyboardType="number-pad"
-                                value={creation.data.details.maxGuests}
-                                onChangeText={(maxGuests) => creation.updateDetails({ maxGuests: maxGuests.replace(/\D/g, '') })}
-                            />
-                        </InputField>
+                        </WellcomeField>
                     </View>
+                )}
+                {price > 0 ? (
+                    <View style={styles.estimate}>
+                        <EstimateRow label="Cada pessoa paga" value={formatCurrency(price)} />
+                        <EstimateRow label={`Taxa do Wellcome (${platformFeePercentage}%)`} value={`- ${formatCurrency(fee)}`} />
+                        <EstimateRow label="Você recebe por pessoa" value={formatCurrency(net)} strong />
+                        {guests > 1 ? <EstimateRow label={`Com as ${guests} vagas preenchidas`} value={formatCurrency(net * guests)} strong /> : null}
+                        <Text style={styles.estimateNote}>Estimativa. A tarifa do meio de pagamento é descontada à parte e varia entre Pix e cartão.</Text>
+                    </View>
+                ) : null}
+            </StepSection>
 
-                    {Number.isFinite(price) && price > 0 && (
-                        <View style={styles.estimateCard}>
-                            <Text style={styles.estimateTitle}>Estimativa por inscrição</Text>
-                            <View style={styles.estimateRow}>
-                                <Text style={styles.estimateLabel}>Taxa Wellcome ({platformFeePercentage}%)</Text>
-                                <Text style={styles.estimateLabel}>{formatCurrency(price * feeRate)}</Text>
-                            </View>
-                            <View style={styles.estimateRow}>
-                                <Text style={styles.estimateStrong}>Você recebe</Text>
-                                <Text style={styles.estimateStrong}>{formatCurrency(estimatedNet)}</Text>
-                            </View>
-                            <Text style={styles.estimateNote}>A taxa do processador pode variar conforme o meio de pagamento.</Text>
+            <StepSection title="Até quando aceitar inscrições?" error={errors.reservationDeadline} onLayout={track('reservationDeadline')}>
+                <View style={styles.pills}>
+                    <SelectionPill label="Até o início" selected={!registrationDeadline} onPress={() => creation.updateDetails({ registrationDeadline: null })} />
+                    {date ? presets.map((days) => (
+                        <SelectionPill
+                            key={days}
+                            label={days === 7 ? '1 semana antes' : `${days} ${days === 1 ? 'dia' : 'dias'} antes`}
+                            selected={presetDays === days}
+                            onPress={() => creation.updateDetails({ registrationDeadline: deadlineDaysBefore(date, days) })}
+                        />
+                    )) : null}
+                    {date ? <SelectionPill label="Outra data" selected={!!registrationDeadline && !isPreset} onPress={() => openPicker('deadlineDate')} /> : null}
+                </View>
+                {registrationDeadline ? (
+                    <View style={[styles.row, styles.deadline]}>
+                        <View style={styles.deadlineDate}>
+                            <PickerButton caption="Último dia" label={formatShortDate(registrationDeadline)} active accessibilityLabel={`Último dia para se inscrever: ${formatShortDate(registrationDeadline)}`} onPress={() => openPicker('deadlineDate')} />
                         </View>
-                    )}
-
-                    <Text style={styles.sectionLabel}>DATA DO EVENTO</Text>
-                    <PickerButton icon="calendar-outline" label={date ? formatDate(date) : 'Selecionar data'} active={!!date} onPress={() => openPicker('date')} />
-                    {errors.eventDate && <ErrorText>{errors.eventDate}</ErrorText>}
-
-                    <View style={[styles.row, styles.timeRow]}>
-                        <InputField label="INÍCIO" error={errors.eventDate}>
-                            <TouchableOpacity style={styles.timeButton} onPress={() => openPicker('start')} disabled={!date} accessibilityRole="button" accessibilityLabel="Horário de início">
-                                <Text style={[styles.timeText, !date && styles.timeTextEmpty]}>{date ? formatTime(date) : '--:--'}</Text>
-                            </TouchableOpacity>
-                        </InputField>
-                        <InputField label="TÉRMINO" error={errors.endTime}>
-                            <TouchableOpacity style={styles.timeButton} onPress={() => openPicker('end')} disabled={!date} accessibilityRole="button" accessibilityLabel="Horário de término">
-                                <Text style={[styles.timeText, !endTime && styles.timeTextEmpty]}>{endTime ? formatTime(endTime) : '--:--'}</Text>
-                            </TouchableOpacity>
-                        </InputField>
+                        <PickerButton caption="Horário" label={formatTime(registrationDeadline)} active accessibilityLabel={`Horário limite: ${formatTime(registrationDeadline)}`} onPress={() => openPicker('deadlineTime')} />
                     </View>
-                    {!!duration && <Text style={styles.duration}>Duração estimada: {duration}</Text>}
+                ) : null}
+            </StepSection>
 
-                    <View style={styles.deadlineHeader}>
-                        <Text style={[styles.sectionLabel, styles.noMargin]}>PRAZO PARA INSCRIÇÕES</Text>
-                        {registrationDeadline && (
-                            <TouchableOpacity onPress={() => creation.updateDetails({ registrationDeadline: null })} accessibilityRole="button" hitSlop={8}>
-                                <Text style={styles.removeText}>Remover</Text>
-                            </TouchableOpacity>
-                        )}
-                    </View>
-                    <View style={styles.row}>
-                        <View style={styles.flex}><PickerButton icon="calendar-outline" label={registrationDeadline ? formatDate(registrationDeadline) : 'Definir data'} active={!!registrationDeadline} onPress={() => openPicker('deadlineDate')} /></View>
-                        <View style={styles.deadlineTime}><PickerButton icon="time-outline" label={registrationDeadline ? formatTime(registrationDeadline) : '--:--'} active={!!registrationDeadline} onPress={() => registrationDeadline ? openPicker('deadlineTime') : openPicker('deadlineDate')} /></View>
-                    </View>
-                    {errors.reservationDeadline && <ErrorText>{errors.reservationDeadline}</ErrorText>}
-                </KeyboardAwareScrollView>
-            </BrandSheet>
-
-            <WellcomeBottomBar>
-                <WellcomeButton label="Continuar" onPress={() => void handleNext()} />
-            </WellcomeBottomBar>
-
-            {Platform.OS === 'ios' && activePicker && (
+            {Platform.OS === 'ios' && activePicker ? (
                 <WellcomeDatePickerSheet
                     visible
-                    title={pickerTitle(activePicker)}
+                    title={PICKER_TITLES[activePicker]}
                     value={pickerValue}
-                    mode={pickerMode(activePicker)}
-                    minimumDate={activePicker === 'date' || activePicker === 'deadlineDate' ? new Date() : undefined}
+                    mode={pickerMode}
+                    minimumDate={minimumDate}
+                    maximumDate={maximumDate}
                     reducedMotion={reducedMotion}
                     onChange={setPickerValue}
                     onCancel={() => setActivePicker(null)}
                     onConfirm={() => applyPicker(activePicker, pickerValue)}
                 />
-            )}
-            {Platform.OS === 'android' && activePicker && (
+            ) : null}
+            {Platform.OS === 'android' && activePicker ? (
                 <DateTimePicker
                     value={pickerValue}
-                    mode={pickerMode(activePicker)}
+                    mode={pickerMode}
                     display="default"
                     is24Hour
-                    minimumDate={activePicker === 'date' || activePicker === 'deadlineDate' ? new Date() : undefined}
+                    minimumDate={minimumDate}
+                    maximumDate={maximumDate}
                     onChange={(event, value) => {
                         if (event.type === 'dismissed' || !value) setActivePicker(null);
                         else applyPicker(activePicker, value);
                     }}
                 />
-            )}
+            ) : null}
+        </WizardStep>
+    );
+}
+
+interface PickerButtonProps {
+    icon?: string;
+    caption?: string;
+    label: string;
+    active: boolean;
+    invalid?: boolean;
+    accessibilityLabel: string;
+    onPress: () => void;
+}
+
+function PickerButton({ icon, caption, label, active, invalid = false, accessibilityLabel, onPress }: PickerButtonProps) {
+    return (
+        <TouchableOpacity
+            style={[styles.picker, caption ? styles.flex : null, invalid && styles.pickerInvalid]}
+            onPress={onPress}
+            accessibilityRole="button"
+            accessibilityLabel={accessibilityLabel}
+        >
+            {icon ? <AppIcon name={icon} size={20} color={Palette.orangeDeep} /> : null}
+            <View style={styles.flex}>
+                {caption ? <Text style={styles.pickerCaption}>{caption}</Text> : null}
+                <Text style={[styles.pickerText, !active && styles.pickerTextEmpty]}>{label}</Text>
+            </View>
+            <AppIcon name="chevron-down" size={16} color={Palette.muted} />
+        </TouchableOpacity>
+    );
+}
+
+function EstimateRow({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
+    return (
+        <View style={styles.estimateRow}>
+            <Text style={[styles.estimateLabel, strong && styles.estimateStrong]}>{label}</Text>
+            <Text style={[styles.estimateValue, strong && styles.estimateStrong]}>{value}</Text>
         </View>
     );
 }
 
-function InputField({ label, error, children }: { label: string; error?: string; children: React.ReactNode }) {
-    return <WellcomeField label={label} error={error} className="flex-1">{children}</WellcomeField>;
+function formatLongDate(date: Date) {
+    const text = date.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+    return text.charAt(0).toUpperCase() + text.slice(1);
 }
-function PickerButton({ icon, label, active, onPress }: { icon: React.ComponentProps<typeof Ionicons>['name']; label: string; active: boolean; onPress: () => void }) {
-    return (
-        <TouchableOpacity style={[styles.pickerButton, active && styles.pickerButtonActive]} onPress={onPress} accessibilityRole="button">
-            <Ionicons name={icon} size={18} color={active ? Palette.orangeDeep : Palette.muted} />
-            <Text style={[styles.pickerText, active && styles.pickerTextActive]} numberOfLines={1}>{label}</Text>
-        </TouchableOpacity>
-    );
-}
-function ErrorText({ children }: { children: React.ReactNode }) { return <Text style={styles.error} accessibilityRole="alert">{children}</Text>; }
-function formatDate(date: Date) { return date.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' }); }
+function formatShortDate(date: Date) { return date.toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, ''); }
 function formatTime(date: Date) { return date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); }
-function pickerMode(kind: Exclude<PickerKind, null>): 'date' | 'time' { return kind === 'date' || kind === 'deadlineDate' ? 'date' : 'time'; }
-function pickerTitle(kind: Exclude<PickerKind, null>) { return ({ date: 'Data do evento', start: 'Horário de início', end: 'Horário de término', deadlineDate: 'Data limite', deadlineTime: 'Horário limite' })[kind]; }
 
 const styles = StyleSheet.create({
-    screen: {
-        flex: 1,
-        backgroundColor: Palette.paper,
-    },
-    flex: {
-        flex: 1,
-    },
-    content: {
-        paddingTop: Spacing.xl,
-        paddingBottom: 120,
-    },
-    title: {
-        fontSize: 24,
-        fontWeight: '800',
-        letterSpacing: -0.3,
-        color: Palette.ink,
-        marginTop: Spacing.xl,
-    },
-    subtitle: {
-        fontSize: 14,
-        lineHeight: 21,
-        color: Palette.inkSoft,
-        marginTop: Spacing.xs,
-        marginBottom: Spacing.xl,
-    },
-    row: {
+    first: { height: Spacing.xl },
+    flex: { flex: 1 },
+    row: { flexDirection: 'row', gap: Spacing.md, marginTop: Spacing.md },
+    pills: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
+    help: { marginTop: Spacing.sm, fontSize: 14, lineHeight: 20, color: Palette.inkSoft },
+    picker: {
+        minHeight: 56,
         flexDirection: 'row',
+        alignItems: 'center',
         gap: Spacing.md,
-    },
-    timeRow: {
-        marginTop: Spacing.md,
-    },
-    priceRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        paddingLeft: Spacing.md,
-    },
-    currency: {
-        fontSize: 15,
-        fontWeight: '800',
-        color: Palette.green,
-        marginRight: Spacing.xs,
-    },
-    input: {
-        minHeight: 48,
         paddingHorizontal: Spacing.lg,
-        paddingVertical: Spacing.md,
-        fontSize: 15,
-        color: Palette.ink,
-    },
-    priceInput: {
-        flex: 1,
-        paddingLeft: Spacing.xs,
-    },
-    estimateCard: {
-        padding: 14,
-        marginBottom: Spacing.xl,
-        borderRadius: 22,
-        borderWidth: 1,
-        borderColor: Palette.lineSoft,
-        backgroundColor: Palette.greenSoft,
-    },
-    estimateTitle: {
-        fontSize: 14,
-        fontWeight: '800',
-        color: Palette.green,
-    },
-    estimateRow: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        marginTop: 6,
-    },
-    estimateLabel: {
-        fontSize: 14,
-        color: Palette.inkSoft,
-    },
-    estimateStrong: {
-        fontSize: 14,
-        fontWeight: '800',
-        color: Palette.green,
-    },
-    estimateNote: {
-        fontSize: 12,
-        lineHeight: 18,
-        color: Palette.inkSoft,
-        marginTop: Spacing.sm,
-    },
-    sectionLabel: {
-        fontSize: 11,
-        fontWeight: '800',
-        letterSpacing: 0.8,
-        color: Palette.inkSoft,
-        marginBottom: Spacing.sm,
-    },
-    noMargin: {
-        marginBottom: 0,
-    },
-    timeButton: {
-        minHeight: 48,
-        justifyContent: 'center',
-        paddingHorizontal: Spacing.lg,
-        paddingVertical: Spacing.md,
-    },
-    timeText: {
-        fontSize: 18,
-        fontWeight: '800',
-        color: Palette.ink,
-    },
-    timeTextEmpty: {
-        color: Palette.subtle,
-    },
-    duration: {
-        fontSize: 12,
-        color: Palette.muted,
-        textAlign: 'center',
-        marginBottom: Spacing.xl,
-    },
-    deadlineHeader: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        marginTop: Spacing.sm,
-        marginBottom: Spacing.sm,
-    },
-    removeText: {
-        fontSize: 12,
-        fontWeight: '800',
-        color: Palette.danger,
-    },
-    deadlineTime: {
-        width: '34%',
-    },
-    pickerButton: {
-        minHeight: 48,
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: Spacing.sm,
-        paddingHorizontal: Spacing.lg,
-        paddingVertical: Spacing.md,
+        paddingVertical: Spacing.sm,
         borderRadius: BorderRadius.lg,
         borderWidth: 1,
         borderColor: Palette.line,
         backgroundColor: Palette.surface,
     },
-    pickerButtonActive: {
-        borderColor: Palette.orangeDeep,
-        backgroundColor: Palette.orangeSoft,
-    },
-    pickerText: {
-        flex: 1,
-        fontSize: 15,
-        fontWeight: '700',
-        color: Palette.muted,
-    },
-    pickerTextActive: {
-        color: Palette.ink,
-    },
-    error: {
-        fontSize: 12,
-        color: Palette.danger,
-        marginTop: Spacing.xs,
-        marginBottom: Spacing.sm,
-    },
+    pickerInvalid: { borderColor: Palette.danger },
+    pickerCaption: { fontSize: 12, color: Palette.muted },
+    pickerText: { fontSize: 16, fontWeight: '800', color: Palette.ink },
+    pickerTextEmpty: { fontWeight: '600', color: Palette.placeholder },
+    deadline: { marginTop: Spacing.lg },
+    deadlineDate: { flex: 1.4 },
+    price: { marginTop: Spacing.lg },
+    priceRow: { flexDirection: 'row', alignItems: 'center', paddingLeft: Spacing.lg },
+    currency: { fontSize: 18, fontWeight: '800', color: Palette.inkSoft },
+    priceInput: { flex: 1, minHeight: 52, paddingHorizontal: Spacing.sm, fontSize: 20, fontWeight: '800', color: Palette.ink },
+    estimate: { gap: 6, padding: Spacing.lg, borderRadius: 22, backgroundColor: Palette.greenSoft },
+    estimateRow: { flexDirection: 'row', justifyContent: 'space-between', gap: Spacing.md },
+    estimateLabel: { flex: 1, fontSize: 14, lineHeight: 20, color: Palette.inkSoft },
+    estimateValue: { fontSize: 14, lineHeight: 20, color: Palette.inkSoft },
+    estimateStrong: { fontWeight: '800', color: Palette.green },
+    estimateNote: { marginTop: Spacing.xs, fontSize: 12, lineHeight: 18, color: Palette.inkSoft },
 });

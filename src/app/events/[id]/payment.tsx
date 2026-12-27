@@ -32,6 +32,7 @@ export default function PaymentScreen() {
     const insets = useSafeAreaInsets();
     const [wallet, setWallet] = useState<BillingWallet | null>(null);
     const [amount, setAmount] = useState(0);
+    const [eventTitle, setEventTitle] = useState('');
     const [method, setMethod] = useState<PaymentMethod>('pix');
     const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
     const [pix, setPix] = useState<PixPaymentResult | null>(null);
@@ -113,6 +114,7 @@ export default function PaymentScreen() {
             ]);
             setWallet(billingWallet);
             setAmount(Number(event.price || 0));
+            setEventTitle(event.title || '');
             setRequiresHostApproval(
                 event.requiresApproval === true || event.accessType === 'OPEN_WITH_APPROVAL'
             );
@@ -345,6 +347,7 @@ export default function PaymentScreen() {
                 showsVerticalScrollIndicator={false}
             >
                 <View style={styles.amountBlock}>
+                    {eventTitle ? <Text style={styles.amountEvent} numberOfLines={2}>{eventTitle}</Text> : null}
                     <Text style={styles.amountLabel}>VALOR DO INGRESSO</Text>
                     <Text style={styles.amountValue}>{formattedAmount}</Text>
                 </View>
@@ -355,14 +358,11 @@ export default function PaymentScreen() {
                             <Ionicons name="information-circle" size={22} color={Palette.orangeDeep} />
                             <Text style={styles.approvalNoticeTitle}>Este evento exige aprovação</Text>
                         </View>
-                        <Text style={styles.approvalNoticeText}>
-                            O pagamento acontece agora. Após a confirmação, sua vaga fica reservada enquanto o anfitrião analisa sua inscrição.
-                        </Text>
                         <View style={styles.approvalSteps}>
                             {[
-                                'Faça o pagamento',
-                                'Vaga reservada · aguarde a aprovação',
-                                'Após a aprovação, receba seu ingresso',
+                                'Você paga agora e a vaga fica reservada',
+                                'O anfitrião analisa sua inscrição',
+                                'Com a aprovação, você recebe o ingresso',
                             ].map((step, index) => (
                                 <View key={step} style={styles.approvalStepRow}>
                                     <View style={styles.approvalStepNumber}>
@@ -373,27 +373,10 @@ export default function PaymentScreen() {
                             ))}
                         </View>
                         <Text style={styles.approvalRefundText}>
-                            Se o anfitrião recusar, o valor pago será devolvido integralmente pelo meio de pagamento.
+                            Se o anfitrião recusar, você recebe todo o valor de volta.
                         </Text>
                     </View>
                 )}
-
-                <TouchableOpacity
-                    style={styles.protectionCard}
-                    onPress={() => router.push('/legal/protection' as any)}
-                    accessibilityRole="link"
-                    accessibilityLabel="Conhecer a Proteção Wellcome"
-                >
-                    <View style={styles.protectionHeader}>
-                        <Ionicons name="shield-checkmark" size={22} color={Palette.green} />
-                        <Text style={styles.protectionTitle}>Pague pelo Wellcome</Text>
-                        <Ionicons name="chevron-forward" size={19} color={Palette.green} />
-                    </View>
-                    <Text style={styles.protectionText}>
-                        Pagamento registrado, suporte a reembolsos e saldo do anfitrião retido até 24 horas após o evento.
-                    </Text>
-                    <Text style={styles.protectionWarning}>Pagamentos feitos por fora não têm a cobertura da plataforma.</Text>
-                </TouchableOpacity>
 
                 <View style={styles.segmentedControl} accessibilityRole="tablist">
                     <TouchableOpacity
@@ -548,6 +531,23 @@ export default function PaymentScreen() {
                     </View>
                 )}
 
+                <TouchableOpacity
+                    style={styles.protectionCard}
+                    onPress={() => router.push('/legal/protection' as any)}
+                    accessibilityRole="link"
+                    accessibilityLabel="Conhecer a Proteção Wellcome"
+                >
+                    <View style={styles.protectionHeader}>
+                        <Ionicons name="shield-checkmark" size={22} color={Palette.green} />
+                        <Text style={styles.protectionTitle}>Pague pelo Wellcome</Text>
+                        <Ionicons name="chevron-forward" size={19} color={Palette.green} />
+                    </View>
+                    <Text style={styles.protectionText}>
+                        Pagamento registrado, suporte a reembolsos e saldo do anfitrião retido até 24 horas após o evento.
+                    </Text>
+                    <Text style={styles.protectionWarning}>Pagamentos feitos por fora não têm a cobertura da plataforma.</Text>
+                </TouchableOpacity>
+
                 <View style={styles.securityRow}>
                     <Ionicons name="shield-checkmark-outline" size={18} color={Palette.muted} />
                     <Text style={styles.securityText}>Dados protegidos e processados pelo Asaas.</Text>
@@ -624,6 +624,7 @@ const styles = StyleSheet.create({
     centered: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: Spacing.xxl, gap: Spacing.md },
     content: { padding: Spacing.xl },
     amountBlock: { ...cardBase, alignItems: 'center', paddingVertical: Spacing.xl, marginBottom: Spacing.lg },
+    amountEvent: { fontSize: 16, fontWeight: '800', color: Palette.ink, textAlign: 'center', marginBottom: Spacing.md, paddingHorizontal: Spacing.lg },
     amountLabel: { fontSize: 12, fontWeight: '800', letterSpacing: 1.2, color: Palette.muted, marginBottom: 6 },
     amountValue: { fontSize: 34, fontWeight: '800', letterSpacing: -0.5, color: Palette.ink },
     approvalNotice: {
@@ -631,8 +632,7 @@ const styles = StyleSheet.create({
     },
     approvalNoticeHeader: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, marginBottom: Spacing.sm },
     approvalNoticeTitle: { flex: 1, color: Palette.orangeDarker, fontSize: 15, fontWeight: '800' },
-    approvalNoticeText: { color: Palette.inkSoft, fontSize: 14, lineHeight: 21 },
-    approvalSteps: { gap: Spacing.sm, marginTop: Spacing.md },
+    approvalSteps: { gap: Spacing.sm },
     approvalStepRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
     approvalStepNumber: {
         width: 22, height: 22, borderRadius: 11, backgroundColor: Palette.surface,
@@ -642,7 +642,7 @@ const styles = StyleSheet.create({
     approvalStep: { flex: 1, color: Palette.ink, fontSize: 13, fontWeight: '700' },
     approvalRefundText: { color: Palette.inkSoft, fontSize: 12, lineHeight: 18, marginTop: Spacing.md },
     protectionCard: {
-        backgroundColor: Palette.greenSoft, borderRadius: 22, padding: Spacing.lg, marginBottom: Spacing.xl, minHeight: 44,
+        backgroundColor: Palette.greenSoft, borderRadius: 22, padding: Spacing.lg, marginTop: Spacing.xxl, minHeight: 44,
     },
     protectionHeader: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
     protectionTitle: { flex: 1, color: Palette.green, fontSize: 15, fontWeight: '800' },

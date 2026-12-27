@@ -4,6 +4,7 @@ interface VenueOption {
     value: VenueType;
     label: string;
     description: string;
+    icon: string;
     /** Short label guests see before the address is released. */
     badge: string;
     permission: string | null;
@@ -14,6 +15,7 @@ export const VENUE_OPTIONS: readonly VenueOption[] = [
         value: 'CONDO',
         label: 'Salão ou área do condomínio',
         description: 'Salão de festas, espaço gourmet, churrasqueira ou área comum do prédio.',
+        icon: 'business-outline',
         badge: 'Área de condomínio',
         permission: 'Reservei o espaço, e as regras do condomínio permitem este evento, a cobrança e convidados de fora.',
     },
@@ -21,6 +23,7 @@ export const VENUE_OPTIONS: readonly VenueOption[] = [
         value: 'RENTED',
         label: 'Espaço alugado ou de parceiro',
         description: 'Salão, ateliê, café, cozinha ou outro local combinado com o responsável.',
+        icon: 'key-outline',
         badge: 'Espaço alugado ou parceiro',
         permission: 'Combinei o uso com o responsável pelo espaço, inclusive a cobrança dos convidados.',
     },
@@ -28,6 +31,7 @@ export const VENUE_OPTIONS: readonly VenueOption[] = [
         value: 'OUTDOOR',
         label: 'Parque ou área aberta',
         description: 'Só onde esse tipo de encontro é permitido. A regra muda em cada cidade.',
+        icon: 'map',
         badge: 'Área aberta',
         permission: 'Consultei as regras do local e tenho a autorização exigida para este evento e para a cobrança.',
     },
@@ -35,6 +39,7 @@ export const VENUE_OPTIONS: readonly VenueOption[] = [
         value: 'HOME',
         label: 'Minha casa',
         description: 'Você recebe os convidados onde mora.',
+        icon: 'home-outline',
         badge: 'Casa do anfitrião',
         permission: null,
     },

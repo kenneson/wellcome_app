@@ -3,14 +3,18 @@ import { StyleSheet, Text, View } from 'react-native';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { BorderRadius, Palette, Spacing } from '@/shared/constants/theme';
 
-interface WizardProgressProps { currentStep: number; }
+interface WizardProgressProps {
+    currentStep: number;
+    /** Shown on the right of the step count. */
+    status?: React.ReactNode;
+}
 
 const steps = [
-    { label: 'Evento', icon: 'calendar' },
-    { label: 'Cardápio', icon: 'list.bullet' },
-    { label: 'Local', icon: 'mappin.and.ellipse' },
-    { label: 'Data', icon: 'info.circle' },
-    { label: 'Revisão', icon: 'checkmark.circle' },
+    { label: 'Evento' },
+    { label: 'Cardápio' },
+    { label: 'Local' },
+    { label: 'Data' },
+    { label: 'Revisão' },
 ];
 
 const DOT_SIZE = 24;
@@ -20,13 +24,13 @@ export function getWizardProgressPercentage(currentStep: number) {
     return (safeStep / (steps.length - 1)) * 100;
 }
 
-export function WizardProgress({ currentStep }: WizardProgressProps) {
+export function WizardProgress({ currentStep, status }: WizardProgressProps) {
     const safeStep = Math.max(0, Math.min(currentStep, steps.length - 1));
     return (
-        <View style={styles.container} accessibilityLabel={`Etapa ${safeStep + 1} de ${steps.length}`}>
+        <View style={styles.container}>
             <View style={styles.headerRow}>
-                <Text style={styles.stepLabel}>ETAPA {safeStep + 1} DE {steps.length}</Text>
-                <Text style={styles.currentLabel}>{steps[safeStep].label}</Text>
+                <Text style={styles.stepLabel} accessibilityLabel={`Etapa ${safeStep + 1} de ${steps.length}: ${steps[safeStep].label}`}>ETAPA {safeStep + 1} DE {steps.length}</Text>
+                {status}
             </View>
             <View style={styles.stepsRow}>
                 {/* Track spans from the center of the first dot to the center of the last one. */}
@@ -87,11 +91,6 @@ const styles = StyleSheet.create({
         fontWeight: '800',
         letterSpacing: 1.2,
         color: Palette.orangeDeep,
-    },
-    currentLabel: {
-        fontSize: 13,
-        fontWeight: '800',
-        color: Palette.ink,
     },
     stepsRow: {
         flexDirection: 'row',

@@ -38,7 +38,7 @@ export function SelectionGridItem({ label, selected, onPress }: SelectionGridIte
                     flex-wrap row is measured too short on Android (new architecture), which
                     cut off the rest of the scroll view below the grid. */}
                 <View
-                    className={`w-full h-[72px] items-center justify-center p-2 rounded-2xl border ${selected
+                    className={`w-full h-[56px] items-center justify-center p-2 rounded-2xl border ${selected
                         ? 'bg-[#FFEFE3] border-[#BD4812]'
                         : 'bg-white border-[#EFE3DA]'
                         }`}
