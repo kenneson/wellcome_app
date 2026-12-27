@@ -5,6 +5,7 @@ import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { Platform } from 'react-native';
 import { userService } from '@/services/api/UserService';
 import { useRouter } from 'expo-router';
+import { Palette } from '@/shared/constants/theme';
 
 // Since SDK 53, merely importing expo-notifications throws in Expo Go on Android,
 // so load it only where it works (development/production builds, iOS Expo Go).
@@ -28,10 +29,10 @@ async function registerForPushNotificationsAsync() {
     if (!Notifications) return null;
     if (Platform.OS === 'android') {
         Notifications.setNotificationChannelAsync('default', {
-            name: 'default',
+            name: 'Avisos do Wellcome',
             importance: Notifications.AndroidImportance.MAX,
             vibrationPattern: [0, 250, 250, 250],
-            lightColor: '#FF231F7C',
+            lightColor: Palette.orange,
         });
     }
 
