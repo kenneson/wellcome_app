@@ -4,7 +4,7 @@ import fastifySwaggerUi from '@fastify/swagger-ui';
 import { ChatService } from './application/services/ChatService';
 import { RegistrationRefundService } from './application/services/RegistrationRefundService';
 import { UnansweredRegistrationService } from './application/services/UnansweredRegistrationService';
-import Fastify from 'fastify';
+import Fastify, { type FastifyRequest } from 'fastify';
 import { AddPaymentCardUseCase } from './application/use-cases/AddPaymentCardUseCase';
 import { ApproveRegistrationUseCase } from './application/use-cases/ApproveRegistrationUseCase';
 import { ApproveWithdrawalUseCase } from './application/use-cases/ApproveWithdrawalUseCase';
@@ -51,6 +51,7 @@ import { PrismaPaymentRepository } from './infrastructure/repositories/PrismaPay
 import { PrismaUserRepository } from './infrastructure/repositories/PrismaUserRepository';
 import { PrismaWebhookEventRepository } from './infrastructure/repositories/PrismaWebhookEventRepository';
 import { PrismaWithdrawalRequestRepository } from './infrastructure/repositories/PrismaWithdrawalRequestRepository';
+import { PrismaAdminDirectoryRepository } from './infrastructure/repositories/PrismaAdminDirectoryRepository';
 import { AdminController } from './presentation/http/controllers/AdminController';
 import { AuthController } from './presentation/http/controllers/AuthController';
 import { BillingController } from './presentation/http/controllers/BillingController';
@@ -419,7 +420,7 @@ const start = async () => {
             withdrawalRepository
         );
         const getPlatformEconomicsUseCase = new GetPlatformEconomicsUseCase(paymentRepository);
-        const adminController = new AdminController(getPlatformEconomicsUseCase, hostFundsSettlementJob, sendNotificationUseCase);
+        const adminController = new AdminController(getPlatformEconomicsUseCase, hostFundsSettlementJob, sendNotificationUseCase, new PrismaAdminDirectoryRepository());
 
         // Auth Routes
         fastify.post('/auth/login', {
@@ -742,15 +743,52 @@ const start = async () => {
             properties: { reason: { type: 'string' } },
         };
 
+        const moderationReason = (req: FastifyRequest) => {
+            const reason = (req.body as { reason?: unknown } | undefined)?.reason;
+            return typeof reason === 'string' ? { reason: reason.slice(0, 500) } : undefined;
+        };
+
+        fastify.get('/admin/users', {
+            config: { audit: { action: 'user.list' } },
+            schema: { summary: 'List and search accounts (admin)', tags: ['Users', 'Admin'] },
+        }, (req, reply) => adminController.listUsers(req, reply));
+
+        fastify.get('/admin/events', {
+            schema: { summary: 'List and search events (admin)', tags: ['Events', 'Admin'] },
+        }, (req, reply) => adminController.listEvents(req, reply));
+
         fastify.post('/admin/users/:id/suspend', {
+            config: {
+                audit: {
+                    action: 'user.suspend',
+                    targetType: 'user',
+                    target: (req) => (req.params as { id?: string }).id,
+                    metadata: moderationReason,
+                },
+            },
             schema: { summary: 'Suspend an account (admin)', tags: ['Moderation', 'Admin'], body: moderationReasonBody },
         }, (req, reply) => moderationController.suspendUser(req, reply));
 
         fastify.post('/admin/users/:id/reactivate', {
+            config: {
+                audit: {
+                    action: 'user.reactivate',
+                    targetType: 'user',
+                    target: (req) => (req.params as { id?: string }).id,
+                },
+            },
             schema: { summary: 'Reactivate a suspended account (admin)', tags: ['Moderation', 'Admin'] },
         }, (req, reply) => moderationController.reactivateUser(req, reply));
 
         fastify.post('/admin/events/:id/remove', {
+            config: {
+                audit: {
+                    action: 'event.remove',
+                    targetType: 'event',
+                    target: (req) => (req.params as { id?: string }).id,
+                    metadata: moderationReason,
+                },
+            },
             schema: { summary: 'Cancel an event and refund guests (admin)', tags: ['Moderation', 'Admin'], body: moderationReasonBody },
         }, (req, reply) => moderationController.removeEvent(req, reply));
 

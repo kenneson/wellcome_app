@@ -7,6 +7,7 @@ import { ForbiddenRequestError, UnauthorizedRequestError, requireAdminUser } fro
 import { GetPlatformEconomicsUseCase } from '../../../application/use-cases/GetPlatformEconomicsUseCase';
 import { SendNotificationUseCase } from '../../../application/use-cases/SendNotificationUseCase';
 import { NotificationType } from '../../../domain/value-objects/NotificationType';
+import { AdminDirectoryRepository } from '../../../domain/repositories/AdminDirectoryRepository';
 import { HostFundsSettlementJob } from '../../../application/services/HostFundsSettlementJob';
 
 const listKycQuerySchema = z.object({
@@ -17,11 +18,20 @@ const rejectKycBodySchema = z.object({
     reason: z.string().trim().min(3, 'Informe um motivo com pelo menos 3 caracteres'),
 });
 
+const directoryQuerySchema = z.object({
+    search: z.string().trim().max(100).default(''),
+    limit: z.coerce.number().int().min(1).max(100).default(20),
+    offset: z.coerce.number().int().min(0).max(100_000).default(0),
+});
+const listUsersQuerySchema = directoryQuerySchema.extend({ status: z.enum(['ALL', 'SUSPENDED']).default('ALL') });
+const listEventsQuerySchema = directoryQuerySchema.extend({ status: z.enum(['ALL', 'UPCOMING', 'CANCELLED']).default('UPCOMING') });
+
 export class AdminController {
     constructor(
         private getPlatformEconomicsUseCase?: GetPlatformEconomicsUseCase,
         private settlementJob?: Pick<HostFundsSettlementJob, 'run' | 'latestReport'>,
-        private notifications?: Pick<SendNotificationUseCase, 'execute'>
+        private notifications?: Pick<SendNotificationUseCase, 'execute'>,
+        private directory?: AdminDirectoryRepository
     ) {}
 
     /** The decision is already saved, so a failed notice must not fail the request. */
@@ -119,6 +129,35 @@ export class AdminController {
         } catch (error) {
             return this.handleAuthError(error, reply);
         }
+    }
+
+    async listUsers(request: FastifyRequest, reply: FastifyReply) {
+        try {
+            await requireAdminUser(request);
+            const query = listUsersQuerySchema.parse(request.query ?? {});
+            if (!this.directory) return reply.code(503).send({ message: 'Lista indisponível.' });
+            return reply.send(await this.directory.listUsers(query));
+        } catch (error) {
+            return this.handleDirectoryError(error, reply);
+        }
+    }
+
+    async listEvents(request: FastifyRequest, reply: FastifyReply) {
+        try {
+            await requireAdminUser(request);
+            const query = listEventsQuerySchema.parse(request.query ?? {});
+            if (!this.directory) return reply.code(503).send({ message: 'Lista indisponível.' });
+            return reply.send(await this.directory.listEvents(query));
+        } catch (error) {
+            return this.handleDirectoryError(error, reply);
+        }
+    }
+
+    private handleDirectoryError(error: unknown, reply: FastifyReply) {
+        if (error instanceof z.ZodError) {
+            return reply.code(400).send({ message: 'Confira a busca e tente de novo.' });
+        }
+        return this.handleAuthError(error, reply);
     }
 
     async listKycRequests(request: FastifyRequest, reply: FastifyReply) {

@@ -14,3 +14,7 @@ export function formatDateTime(value: string | null | undefined) {
     minute: '2-digit',
   });
 }
+
+export function formatDate(value: string | null | undefined) {
+  return value ? new Date(value).toLocaleDateString('pt-BR') : 'sem data';
+}

@@ -55,17 +55,18 @@
     <!-- Phone: tab bar, always in view -->
     <nav class="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-line bg-surface px-1 pb-[env(safe-area-inset-bottom)] pt-2 md:hidden" aria-label="Menu do painel">
       <NuxtLink
-        v-for="item in items"
+        v-for="item in tabs"
         :key="item.to"
         :to="item.to"
         class="group flex min-h-14 flex-col items-center gap-1 pb-2 text-[0.8125rem] font-semibold text-ink-soft"
+        :class="{ 'is-active !text-orange-deep': item.to === '/' && inDirectory }"
         active-class="is-active !text-orange-deep"
       >
         <span class="relative flex h-8 w-14 items-center justify-center rounded-full group-[.is-active]:bg-orange-soft">
           <AppIcon :name="item.icon" class="h-6 w-6" />
           <span v-if="item.count" class="absolute -top-1 right-0 min-w-5 rounded-full bg-orange-deep px-1 text-center text-xs font-bold leading-5 text-white">{{ item.count }}</span>
         </span>
-        {{ item.shortLabel }}
+        {{ item.shortLabel ?? item.label }}
       </NuxtLink>
     </nav>
 
@@ -86,17 +87,24 @@ const { overview, refresh } = useOverview();
 interface MenuItem {
   to: string;
   label: string;
-  shortLabel: string;
+  shortLabel?: string;
   icon: IconName;
   count: number;
 }
 
 const items = computed<MenuItem[]>(() => [
-  { to: '/', label: 'Início', shortLabel: 'Início', icon: 'home', count: 0 },
+  { to: '/', label: 'Início', icon: 'home', count: 0 },
   { to: '/financeiro', label: 'Saques Pix', shortLabel: 'Saques', icon: 'wallet', count: (overview.value?.pendingWithdrawals ?? 0) + (overview.value?.processingWithdrawals ?? 0) },
-  { to: '/kyc', label: 'Identidades', shortLabel: 'Identidades', icon: 'identity', count: overview.value?.pendingKyc ?? 0 },
-  { to: '/denuncias', label: 'Denúncias', shortLabel: 'Denúncias', icon: 'flag', count: overview.value?.pendingReports ?? 0 },
+  { to: '/kyc', label: 'Identidades', icon: 'identity', count: overview.value?.pendingKyc ?? 0 },
+  { to: '/denuncias', label: 'Denúncias', icon: 'flag', count: overview.value?.pendingReports ?? 0 },
+  { to: '/usuarios', label: 'Usuários', icon: 'users', count: 0 },
+  { to: '/eventos', label: 'Eventos', icon: 'calendar', count: 0 },
 ]);
+
+// Six tabs do not fit a phone, so there these two open from Início, which stays marked.
+const directories = ['/usuarios', '/eventos'];
+const tabs = computed(() => items.value.filter((item) => !directories.includes(item.to)));
+const inDirectory = computed(() => directories.includes(route.path.replace(/\/$/, '')));
 
 onMounted(refresh);
 

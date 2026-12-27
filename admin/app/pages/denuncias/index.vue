@@ -31,7 +31,7 @@
               <span class="font-semibold">{{ report.author.fullName || 'Conta sem nome' }}</span>
               <span v-if="report.author.suspendedAt" class="block text-sm font-semibold text-danger">Conta suspensa</span>
             </p>
-            <button type="button" class="btn" :class="report.author.suspendedAt ? 'btn-secondary' : 'btn-danger'" :disabled="Boolean(busyId)" @click="toggleSuspension(report)">
+            <button type="button" class="btn" :class="report.author.suspendedAt ? 'btn-secondary' : 'btn-danger'" :disabled="Boolean(busyId)" @click="changeSuspension(report)">
               {{ report.author.suspendedAt ? 'Reativar conta' : 'Suspender conta' }}
             </button>
           </div>
@@ -79,6 +79,7 @@ const reasons: Record<string, string> = {
 
 const { ask } = useActionDialog();
 const { success, failure } = useToast();
+const { toggleSuspension, cancelEvent } = useModeration();
 const { refresh: refreshOverview } = useOverview();
 
 const reports = ref<Report[]>([]);
@@ -106,11 +107,11 @@ async function load() {
   }
 }
 
-async function runAction(report: Report, message: string, action: () => Promise<unknown>) {
+/** The action returns the message to show. */
+async function runAction(report: Report, action: () => Promise<string>) {
   busyId.value = report.id;
   try {
-    await action();
-    success(message);
+    success(await action());
   } catch (err) {
     failure(err);
   }
@@ -133,45 +134,21 @@ async function removeContent(report: Report) {
       danger: true,
     });
     if (answer === null) return;
-    await runAction(report, 'Avaliação removida.', () => adminRequest(`/admin/reviews/${report.targetId}`, { method: 'DELETE' }));
+    await runAction(report, async () => {
+      await adminRequest(`/admin/reviews/${report.targetId}`, { method: 'DELETE' });
+      return 'Avaliação removida.';
+    });
     return;
   }
 
-  const reason = await ask({
-    title: 'Cancelar este evento?',
-    message: 'Os convidados recebem o dinheiro de volta e a multa de cancelamento do anfitrião também se aplica. Não dá para desfazer.',
-    confirmLabel: 'Cancelar evento',
-    danger: true,
-    reasonLabel: 'Motivo do cancelamento',
-  });
-  if (reason === null) return;
-  await runAction(report, 'Evento cancelado.', () => adminRequest(`/admin/events/${report.targetId}/remove`, { method: 'POST', body: JSON.stringify({ reason }) }));
+  const action = await cancelEvent(report.targetId);
+  if (action) await runAction(report, action);
 }
 
-async function toggleSuspension(report: Report) {
+async function changeSuspension(report: Report) {
   if (!report.author) return;
-  const { id, fullName, suspendedAt } = report.author;
-
-  if (suspendedAt) {
-    const answer = await ask({
-      title: 'Reativar esta conta?',
-      message: `${fullName || 'A pessoa'} volta a usar o app.`,
-      confirmLabel: 'Reativar conta',
-    });
-    if (answer === null) return;
-    await runAction(report, 'Conta reativada.', () => adminRequest(`/admin/users/${id}/reactivate`, { method: 'POST', body: '{}' }));
-    return;
-  }
-
-  const reason = await ask({
-    title: 'Suspender esta conta?',
-    message: `${fullName || 'A pessoa'} não poderá usar o app, e os eventos dela saem da busca. Os eventos já marcados continuam até serem cancelados.`,
-    confirmLabel: 'Suspender conta',
-    danger: true,
-    reasonLabel: 'Motivo da suspensão',
-  });
-  if (reason === null) return;
-  await runAction(report, 'Conta suspensa.', () => adminRequest(`/admin/users/${id}/suspend`, { method: 'POST', body: JSON.stringify({ reason }) }));
+  const action = await toggleSuspension(report.author);
+  if (action) await runAction(report, action);
 }
 
 async function resolve(report: Report, status: 'RESOLVED' | 'DISMISSED') {
@@ -184,7 +161,10 @@ async function resolve(report: Report, status: 'RESOLVED' | 'DISMISSED') {
     confirmLabel: resolving ? 'Marcar como resolvida' : 'Descartar',
   });
   if (answer === null) return;
-  await runAction(report, resolving ? 'Denúncia resolvida.' : 'Denúncia descartada.', () => adminRequest(`/admin/reports/${report.id}/resolve`, { method: 'POST', body: JSON.stringify({ status }) }));
+  await runAction(report, async () => {
+    await adminRequest(`/admin/reports/${report.id}/resolve`, { method: 'POST', body: JSON.stringify({ status }) });
+    return resolving ? 'Denúncia resolvida.' : 'Denúncia descartada.';
+  });
 }
 
 onMounted(load);

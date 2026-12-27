@@ -6,10 +6,7 @@
       <ul class="grid items-start gap-4 lg:grid-cols-2">
         <li v-for="user in visible" :key="user.id" class="card p-5">
           <div class="flex items-start gap-3">
-            <img v-if="user.avatarUrl" :src="user.avatarUrl" alt="" class="h-12 w-12 shrink-0 rounded-full object-cover" />
-            <span v-else class="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-orange-soft text-lg font-bold text-orange-darker">
-              {{ (user.fullName || '?').charAt(0).toUpperCase() }}
-            </span>
+            <PersonAvatar :url="user.avatarUrl" :name="user.fullName" />
             <div class="min-w-0 flex-1">
               <p class="break-words font-bold">{{ user.fullName || 'Conta sem nome' }}</p>
               <p class="break-all text-sm text-ink-soft">{{ user.email }}</p>
