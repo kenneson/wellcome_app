@@ -1,6 +1,6 @@
 import { AppIcon } from '@/components/ui/icon';
 import { BorderRadius, Palette } from '@/shared/constants/theme';
-import React from 'react';
+import React, { useState } from 'react';
 import { Pressable, StyleSheet } from 'react-native';
 import type { GestureResponderEvent } from 'react-native';
 
@@ -21,14 +21,18 @@ export function WellcomeIconButton({
   danger = false,
   disabled = false,
 }: WellcomeIconButtonProps) {
+  const [pressed, setPressed] = useState(false);
+
   return (
     <Pressable
       onPress={onPress}
+      onPressIn={() => setPressed(true)}
+      onPressOut={() => setPressed(false)}
       disabled={disabled}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled }}
-      style={({ pressed }) => [styles.button, pressed && !disabled && styles.pressed, disabled && styles.disabled]}
+      style={[styles.button, pressed && !disabled && styles.pressed, disabled && styles.disabled]}
     >
       <AppIcon name={icon} size={24} color={danger ? Palette.danger : color} />
     </Pressable>

@@ -3,7 +3,6 @@ import React, { memo, useEffect } from "react";
 import {
   Pressable,
   StyleSheet,
-  Platform,
   View,
   type ViewStyle,
   ActivityIndicator,
@@ -189,10 +188,7 @@ function ButtonComponent({
           disabled={isLoading || disabled}
           onPressIn={handlePressIn}
           onPressOut={handlePressOut}
-          style={({ pressed }) => [
-            styles.pressable,
-            Platform.OS === "ios" && pressed && styles.pressed,
-          ]}
+          style={styles.pressable}
           accessible={true}
           accessibilityRole="button"
           accessibilityState={{ disabled: isLoading || disabled }}
@@ -209,9 +205,6 @@ Button.displayName = "Button";
 const styles = StyleSheet.create({
   pressable: {
     alignSelf: "flex-start",
-  },
-  pressed: {
-    opacity: 0.9,
   },
   button: {
     justifyContent: "center",
