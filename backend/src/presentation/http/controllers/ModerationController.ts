@@ -155,6 +155,9 @@ export class ModerationController {
             if (!hostId || !this.deleteEventUseCase) return reply.status(404).send({ message: 'Evento não encontrado.' });
             return reply.send(await this.deleteEventUseCase.execute(id, hostId, `Removido pela moderação: ${reason}`));
         } catch (error) {
+            if (error instanceof Error && error.message === 'Cannot cancel past events') {
+                return reply.status(409).send({ message: 'Este evento já começou e não pode mais ser cancelado.' });
+            }
             request.log.error(error, 'Failed to remove event by moderation');
             return this.handleError(error, reply);
         }

@@ -27,6 +27,21 @@
       </ListState>
     </section>
 
+    <section class="md:hidden">
+      <h2 class="mb-3 text-lg font-bold">Consultar</h2>
+      <div class="grid grid-cols-2 gap-3">
+        <NuxtLink v-for="item in directories" :key="item.to" :to="item.to" class="card flex flex-col items-start gap-3 p-4">
+          <span class="flex h-12 w-12 items-center justify-center rounded-full bg-orange-soft text-orange-deep">
+            <AppIcon :name="item.icon" class="h-6 w-6" />
+          </span>
+          <span class="flex w-full items-center justify-between text-lg font-bold">
+            {{ item.label }}
+            <AppIcon name="chevron" class="h-5 w-5 text-orange-deep" />
+          </span>
+        </NuxtLink>
+      </div>
+    </section>
+
     <section>
       <h2 class="mb-3 text-lg font-bold">Números da Wellcome</h2>
       <ListState :loading="!totals && !financeError" :error="financeError" @retry="fetchFinance">
@@ -66,6 +81,12 @@ const { overview, error: overviewError, refresh } = useOverview();
 const totals = ref<{ grossRetained: number; realizedPlatformMargin: number } | null>(null);
 const paymentCount = ref(0);
 const financeError = ref('');
+
+/** On a computer these are in the side menu. */
+const directories: { to: string; icon: IconName; label: string }[] = [
+  { to: '/usuarios', icon: 'users', label: 'Usuários' },
+  { to: '/eventos', icon: 'calendar', label: 'Eventos' },
+];
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 

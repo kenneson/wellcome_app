@@ -142,4 +142,38 @@ describe('AdminController', () => {
             expect(settlementJob.run).not.toHaveBeenCalled();
         });
     });
+
+    describe('users and events lists', () => {
+        const page = { items: [], total: 0 };
+        const directory = { listUsers: jest.fn(), listEvents: jest.fn() };
+        const directoryController = new AdminController(undefined, undefined, undefined, directory);
+
+        beforeEach(() => {
+            directory.listUsers.mockResolvedValue(page);
+            directory.listEvents.mockResolvedValue(page);
+        });
+
+        it('passes the search on and fills in the defaults', async () => {
+            const reply = createReply();
+            await directoryController.listUsers({ query: { search: ' leo ', status: 'SUSPENDED', offset: '20' } } as any, reply as any);
+            await directoryController.listEvents({ query: {} } as any, reply as any);
+
+            expect(directory.listUsers).toHaveBeenCalledWith({ search: 'leo', status: 'SUSPENDED', limit: 20, offset: 20 });
+            expect(directory.listEvents).toHaveBeenCalledWith({ search: '', status: 'UPCOMING', limit: 20, offset: 0 });
+            expect(reply.send).toHaveBeenCalledWith(page);
+        });
+
+        it.each(['listUsers', 'listEvents'] as const)('%s requires an admin and a valid query', async (method) => {
+            const invalid = createReply();
+            await directoryController[method]({ query: { limit: '5000' } } as any, invalid as any);
+            expect(invalid.code).toHaveBeenCalledWith(400);
+
+            const { ForbiddenRequestError } = jest.requireMock('../../helpers/auth');
+            requireAdminUserMock.mockRejectedValue(new ForbiddenRequestError('Admin access is required'));
+            const forbidden = createReply();
+            await directoryController[method]({ query: {} } as any, forbidden as any);
+            expect(forbidden.code).toHaveBeenCalledWith(403);
+            expect(directory[method]).not.toHaveBeenCalled();
+        });
+    });
 });

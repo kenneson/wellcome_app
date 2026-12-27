@@ -123,4 +123,16 @@ describe('ModerationController', () => {
 
         expect(execute).toHaveBeenCalledWith('e1', USER_A, 'Removido pela moderação: Evento falso');
     });
+
+    it('explains why an event that already started cannot be cancelled', async () => {
+        mockedAuth.requireAdminUser.mockResolvedValue({ userId: 'admin-1', role: 'ADMIN' as any });
+        repo.findEventHostId.mockResolvedValue(USER_A);
+        const execute = jest.fn().mockRejectedValue(new Error('Cannot cancel past events'));
+        const reply = makeReply();
+
+        await new ModerationController(repo, { execute })
+            .removeEvent({ params: { id: 'e1' }, body: { reason: 'Evento falso' } } as any, reply);
+
+        expect(reply.status).toHaveBeenCalledWith(409);
+    });
 });

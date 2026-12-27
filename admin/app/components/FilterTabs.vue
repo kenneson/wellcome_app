@@ -4,7 +4,7 @@
       v-for="option in options"
       :key="option.value"
       type="button"
-      class="min-h-11 flex-1 whitespace-nowrap rounded-full px-5 text-base font-semibold transition-colors"
+      class="min-h-11 flex-1 whitespace-nowrap rounded-full px-2 text-base sm:px-5 font-semibold transition-colors"
       :class="model === option.value ? 'bg-surface text-ink shadow-card' : 'text-ink-soft hover:text-ink'"
       :aria-pressed="model === option.value"
       @click="model = option.value"
