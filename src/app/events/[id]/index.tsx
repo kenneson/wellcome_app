@@ -24,7 +24,7 @@ import { ActivityIndicator, Linking, Platform, StyleSheet, Text, TouchableOpacit
 import { KeyboardAwareScrollView } from '@/components/ui/KeyboardAwareScrollView';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { findVenue } from '@/entities/event/model/venue';
-import MapView, { Marker } from 'react-native-maps';
+import { EventMap } from '@/components/ui/EventMap';
 import { openLogin } from '@/shared/lib/navigation';
 import { friendlyErrorMessage } from '@/shared/lib/errorMessages';
 import { LoadErrorState } from '@/components/ui/LoadErrorState';
@@ -648,24 +648,7 @@ export default function EventDetailsScreen() {
                         <View style={styles.mapBox}>
                             {mapCoordinate ? (
                                 <>
-                                    <MapView
-                                        style={{ width: '100%', height: '100%' }}
-                                        initialRegion={{
-                                            ...mapCoordinate,
-                                            latitudeDelta: 0.008,
-                                            longitudeDelta: 0.008
-                                        }}
-                                        scrollEnabled={false}
-                                        zoomEnabled={false}
-                                        rotateEnabled={false}
-                                        pitchEnabled={false}
-                                        toolbarEnabled={false}
-                                        liteMode={Platform.OS === 'android'}
-                                        onPress={openMaps}
-                                        accessibilityLabel="Mapa do local do evento"
-                                    >
-                                        <Marker coordinate={mapCoordinate} />
-                                    </MapView>
+                                    <EventMap coordinate={mapCoordinate} onPress={openMaps} />
 
                                     <TouchableOpacity
                                         style={styles.mapButton}
