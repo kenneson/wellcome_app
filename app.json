@@ -2,7 +2,7 @@
   "expo": {
     "name": "wellcome",
     "slug": "wellcome",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "runtimeVersion": {
       "policy": "appVersion"
     },
@@ -86,6 +86,14 @@
           "icon": "./assets/images/notification-icon.png",
           "color": "#FF8C42",
           "defaultChannel": "default"
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "enableMinifyInReleaseBuilds": false
+          }
         }
       ],
       "expo-web-browser",

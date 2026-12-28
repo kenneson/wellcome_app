@@ -398,7 +398,7 @@ export default function MyEventsScreen() {
     return (
         <View style={styles.container}>
             <Stack.Screen options={{ headerShown: false }} />
-            <StatusBar barStyle="light-content" backgroundColor={Palette.orange} />
+            <StatusBar barStyle="light-content" />
 
             <BrandStackHeader
                 eyebrow="ANFITRIÃO"

@@ -116,7 +116,7 @@ export function Button({
                 currentVariant.borderStyle,
 
                 // NativeWind will pass style via className, but we also pass style prop
-                style
+                style as StyleProp<ViewStyle>
             ]}
             className={className} // Passed to style via cssInterop
 
