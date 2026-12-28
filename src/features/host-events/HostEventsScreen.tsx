@@ -350,7 +350,7 @@ export default function HostEventsScreen() {
                         colors={[palette.primary]}
                     />
                 )}
-                ListHeaderComponent={loading ? null : (
+                ListHeaderComponent={loading ? undefined : (
                     <DashboardHeader
                         stats={stats}
                         selectedFilter={selectedFilter}

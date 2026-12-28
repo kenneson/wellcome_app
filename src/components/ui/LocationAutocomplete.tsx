@@ -158,7 +158,7 @@ export function LocationAutocomplete({
                     keyboardShouldPersistTaps="always"
                     keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
                     contentContainerStyle={styles.results}
-                    ListEmptyComponent={errorMessage ? null : hasQuery && debouncedQuery === query ? (
+                    ListEmptyComponent={errorMessage ? undefined : hasQuery && debouncedQuery === query ? (
                         <SearchEmptyState
                             title="Não encontramos esse endereço"
                             message="Tente incluir o número e a cidade, ou buscar pelo nome do lugar."

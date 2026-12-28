@@ -362,7 +362,7 @@ export default function EventRegistrationsScreen() {
     if (loadFailed && !event && !loading) {
         return (
             <View style={styles.container}>
-                <StatusBar barStyle="light-content" backgroundColor={Palette.orange} />
+                <StatusBar barStyle="light-content" />
                 <BrandStackHeader eyebrow="ANFITRIÃO" title="Gerenciar evento" backIcon="close" />
                 <BrandSheet>
                     <LoadErrorState title="Não foi possível carregar as inscrições" onRetry={() => void fetchData()} />
@@ -376,7 +376,7 @@ export default function EventRegistrationsScreen() {
             style={styles.container}
             behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
-            <StatusBar barStyle="light-content" backgroundColor={Palette.orange} />
+            <StatusBar barStyle="light-content" />
 
             <BrandStackHeader eyebrow="ANFITRIÃO" title="Gerenciar evento" backIcon="close">
                 {event && (

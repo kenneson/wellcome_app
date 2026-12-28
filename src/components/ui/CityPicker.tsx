@@ -79,7 +79,7 @@ export function CityPicker({ visible, onClose, onSelect, selectedName, onUseCurr
                             setTimeout(onUseCurrentLocation, 400);
                         }}
                     />
-                ) : null}
+                ) : undefined}
                 renderSectionHeader={({ section }) => section.title
                     ? <Text style={styles.sectionTitle} accessibilityRole="header">{section.title}</Text>
                     : null}
@@ -99,7 +99,7 @@ export function CityPicker({ visible, onClose, onSelect, selectedName, onUseCurr
                         title="Não encontramos essa cidade"
                         message="Confira a escrita ou digite só o começo do nome, sem o bairro."
                     />
-                ) : null}
+                ) : undefined}
             />
         </SearchModal>
     );

@@ -1,5 +1,5 @@
 import React, { forwardRef } from 'react';
-import { TextInput, View, Text, TextInputProps } from 'react-native';
+import { TextInput, View, Text, type TextInputInstance, type TextInputProps } from 'react-native';
 import { Colors } from '@/shared/constants/theme';
 import { cn } from '@/shared/lib/utils';
 
@@ -9,7 +9,7 @@ interface InputProps extends TextInputProps {
     containerClassName?: string;
 }
 
-export const Input = forwardRef<TextInput, InputProps>(function Input(
+export const Input = forwardRef<TextInputInstance, InputProps>(function Input(
     { label, error, containerClassName, className, style, ...props },
     ref,
 ) {
